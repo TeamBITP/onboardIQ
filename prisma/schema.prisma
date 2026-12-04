@@ -1,0 +1,51 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model KnowledgeItem {
+  id          String   @id @default(cuid())
+  title       String
+  category    String
+  body        String
+  location    String   @default("Bengaluru")
+  isDemo      Boolean  @default(true)
+  createdAt   DateTime @default(now())
+}
+
+model OnboardingTask {
+  id          String   @id @default(cuid())
+  title       String
+  description String
+  category    String
+  owner       String   @default("Onboarding support")
+  location    String   @default("Bengaluru")
+  status      String   @default("PENDING_APPROVAL")
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  activities  Activity[]
+}
+
+model Activity {
+  id        String         @id @default(cuid())
+  action    String
+  details   String
+  taskId    String?
+  task      OnboardingTask? @relation(fields: [taskId], references: [id], onDelete: SetNull)
+  createdAt DateTime       @default(now())
+}
+
+model TeamMessage {
+  id             String   @id
+  senderUsername String
+  senderName     String
+  senderRole     String
+  text           String
+  createdAt      DateTime @default(now())
+
+  @@index([createdAt])
+}
