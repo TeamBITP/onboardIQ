@@ -57,6 +57,7 @@ type ChatMessage = {
   role: "assistant" | "user";
   text: string;
   sources?: KnowledgeItem[];
+  workflow?: OrchestrationResult;
 };
 
 type TeamMessage = {
@@ -75,6 +76,33 @@ type SessionUser = {
   role: "user" | "manager";
 };
 
+type AgentStep = {
+  agent: string;
+  purpose: string;
+  dependsOn: string[];
+  input: string[];
+  output: string[];
+};
+
+type AgentExecution = {
+  agent: string;
+  status: "COMPLETED" | "WAITING_FOR_APPROVAL" | "SKIPPED";
+  output: string;
+  data?: Record<string, unknown>;
+};
+
+type OrchestrationResult = {
+  workflowId: string;
+  userMessage: string;
+  intent: string;
+  agents: string[];
+  requiresApproval: boolean;
+  summary: string;
+  steps: AgentStep[];
+  status: string;
+  executions: AgentExecution[];
+};
+
 type Section = "Overview" | "AI assistant" | "My requests" | "Approvals" | "Knowledge base" | "Chat";
 
 const navItems: { label: Section; icon: typeof LayoutDashboard }[] = [
@@ -82,7 +110,6 @@ const navItems: { label: Section; icon: typeof LayoutDashboard }[] = [
   { label: "AI assistant", icon: MessageCircle },
   { label: "My requests", icon: ClipboardList },
   { label: "Knowledge base", icon: BookOpen },
-  { label: "Chat", icon: UsersRound },
   { label: "Approvals", icon: FileCheck2 },
 ];
 
@@ -111,11 +138,6 @@ export default function Home() {
   const [tasks, setTasks] = useState<Task[]>([]);
   const [knowledge, setKnowledge] = useState<KnowledgeItem[]>([]);
   const [activity, setActivity] = useState<Activity[]>([]);
-  const [teamMessages, setTeamMessages] = useState<TeamMessage[]>([]);
-  const [teamMessageDraft, setTeamMessageDraft] = useState("");
-  const [teamChatLoading, setTeamChatLoading] = useState(false);
-  const [teamChatSending, setTeamChatSending] = useState(false);
-  const [teamChatError, setTeamChatError] = useState("");
   const [messages, setMessages] = useState<ChatMessage[]>([
     {
       role: "assistant",
@@ -183,40 +205,6 @@ export default function Home() {
   useEffect(() => {
     if (user) void refresh();
   }, [refresh, user]);
-
-  useEffect(() => {
-    if (!user) {
-      setTeamMessages([]);
-      return;
-    }
-
-    let active = true;
-    const loadMessages = async (showLoading: boolean) => {
-      if (showLoading) setTeamChatLoading(true);
-      try {
-        const response = await fetch("/api/team-chat", { cache: "no-store" });
-        const data = await response.json() as TeamMessage[] | { error?: string };
-        if (!response.ok || !Array.isArray(data)) {
-          throw new Error(!Array.isArray(data) ? data.error ?? "Could not load team messages." : "Could not load team messages.");
-        }
-        if (active) {
-          setTeamMessages(data);
-          setTeamChatError("");
-        }
-      } catch (error) {
-        if (active) setTeamChatError(error instanceof Error ? error.message : "Could not load team messages.");
-      } finally {
-        if (showLoading && active) setTeamChatLoading(false);
-      }
-    };
-
-    void loadMessages(true);
-    const intervalId = window.setInterval(() => { void loadMessages(false); }, 4000);
-    return () => {
-      active = false;
-      window.clearInterval(intervalId);
-    };
-  }, [user]);
 
   async function signIn(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -289,16 +277,17 @@ export default function Home() {
     setQuery("");
     setSending(true);
     try {
-      const response = await fetch("/api/search", {
+      const response = await fetch("/api/orchestrate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ query: clean }),
+        body: JSON.stringify({ prompt: clean }),
       });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error ?? "Search failed.");
+      const data = await response.json() as OrchestrationResult | { error?: string };
+      if (!response.ok || !("workflowId" in data)) throw new Error("error" in data ? data.error ?? "The assistant could not start the workflow." : "The assistant could not start the workflow.");
+      const waiting = data.status === "WAITING_FOR_APPROVAL" ? " Human approval is required before sensitive action can proceed." : "";
       setMessages((current) => [
         ...current,
-        { role: "assistant", text: data.answer, sources: data.results },
+        { role: "assistant", text: `${data.summary}${waiting}`, workflow: data },
       ]);
     } catch (error) {
       setMessages((current) => [
@@ -307,32 +296,6 @@ export default function Home() {
       ]);
     } finally {
       setSending(false);
-    }
-  }
-
-  async function sendTeamMessage(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const text = teamMessageDraft.trim();
-    if (!text || teamChatSending) return;
-
-    setTeamChatSending(true);
-    setTeamChatError("");
-    try {
-      const response = await fetch("/api/team-chat", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text }),
-      });
-      const data = await response.json() as TeamMessage | { error?: string };
-      if (!response.ok || !("id" in data)) {
-        throw new Error("error" in data ? data.error ?? "Could not send your message." : "Could not send your message.");
-      }
-      setTeamMessages((current) => current.some((message) => message.id === data.id) ? current : [...current, data]);
-      setTeamMessageDraft("");
-    } catch (error) {
-      setTeamChatError(error instanceof Error ? error.message : "Could not send your message.");
-    } finally {
-      setTeamChatSending(false);
     }
   }
 
@@ -484,23 +447,6 @@ export default function Home() {
             <Approvals tasks={pendingTasks} loading={loading} onUpdate={updateTask} onRequests={() => setSection("My requests")} />
           )}
           {section === "Knowledge base" && <Knowledge items={knowledge} loading={loading} />}
-          {section === "Chat" && (
-            <div className="page-section team-chat-page">
-              <div className="page-heading">
-                <div><div className="eyebrow">SHARED TEAM SPACE</div><h1>Chat</h1><p>Message between the employee and manager accounts. Messages are stored in the local database.</p></div>
-              </div>
-              <TeamChat
-                messages={teamMessages}
-                currentUser={user}
-                draft={teamMessageDraft}
-                loading={teamChatLoading}
-                sending={teamChatSending}
-                error={teamChatError}
-                onDraftChange={setTeamMessageDraft}
-                onSend={sendTeamMessage}
-              />
-            </div>
-          )}
           <footer className="footer-note"><ShieldCheck size={14} /> Prototype only. Demo content is not verified Wipro policy or an official service.</footer>
         </div>
       </section>
@@ -655,6 +601,75 @@ function Overview({
         </section>
       </div>
     </>
+  );
+}
+
+function Orchestrator({
+  prompt, plan, loading, error, onPromptChange, onSubmit,
+}: {
+  prompt: string;
+  plan: OrchestrationResult | null;
+  loading: boolean;
+  error: string;
+  onPromptChange: (value: string) => void;
+  onSubmit: (event: FormEvent<HTMLFormElement>) => void;
+}) {
+  return (
+    <div className="page-section orchestrator-page">
+      <div className="page-heading">
+        <div>
+          <div className="eyebrow">MULTI-AGENT WORKFLOW</div>
+          <h1>Ask the onboarding team</h1>
+          <p>The Orchestrator identifies intent, routes specialized agents, and pauses sensitive work for approval.</p>
+        </div>
+      </div>
+      <form className="orchestrator-form panel" onSubmit={onSubmit}>
+        <label htmlFor="orchestrator-prompt">What do you need help with?</label>
+        <textarea
+          id="orchestrator-prompt"
+          value={prompt}
+          onChange={(event) => onPromptChange(event.target.value)}
+          maxLength={4000}
+          rows={5}
+          placeholder="Example: I need Udemy access. Can you check the requirements and start the request?"
+        />
+        <div className="orchestrator-form-footer">
+          <span>{prompt.length}/4000 · Sensitive actions require human approval.</span>
+          <button className="primary-button" type="submit" disabled={!prompt.trim() || loading}>
+            {loading ? "Routing…" : "Start workflow"} <ArrowRight size={16} />
+          </button>
+        </div>
+      </form>
+      {error && <div className="notice" role="alert"><CircleHelp size={17} />{error}</div>}
+      {plan && (
+        <section className="orchestrator-plan">
+          <div className="panel orchestrator-summary">
+            <div className="eyebrow">WORKFLOW {plan.workflowId}</div>
+            <h2>{plan.intent.replaceAll("_", " ")}</h2>
+            <p>{plan.summary}</p>
+            <div className="orchestrator-badges"><span>STATUS: {plan.status.replaceAll("_", " ")}</span><span>AGENTS: {plan.agents.join(" → ")}</span>{plan.requiresApproval && <span className="orchestrator-approval">HUMAN APPROVAL REQUIRED</span>}</div>
+          </div>
+          <div className="orchestrator-tasks">
+            {plan.steps.map((step, index) => (
+              <article className="panel orchestrator-task" key={step.agent}>
+                <div className="orchestrator-task-header">
+                  <span className="orchestrator-task-number">{index + 1}</span>
+                  <div><div className="eyebrow">AGENT {step.agent}</div><h3>{step.purpose}</h3></div>
+                </div>
+                {step.dependsOn.length > 0 && <p className="orchestrator-dependencies">Depends on: {step.dependsOn.join(", ")}</p>}
+                <div className="orchestrator-task-columns">
+                  <div><strong>Input</strong><ul>{step.input.map((item) => <li key={item}>{item}</li>)}</ul></div>
+                  <div><strong>Output</strong><ul>{step.output.map((item) => <li key={item}>{item}</li>)}</ul></div>
+                </div>
+                {plan.executions.filter((execution) => execution.agent === step.agent).map((execution) => (
+                  <div className="orchestrator-execution" key={`${execution.agent}-${execution.status}`}><strong>{execution.status.replaceAll("_", " ")}</strong><span>{execution.output}</span></div>
+                ))}
+              </article>
+            ))}
+          </div>
+        </section>
+      )}
+    </div>
   );
 }
 
