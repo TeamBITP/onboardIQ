@@ -1,8 +1,17 @@
 "use client";
 
-import { ArrowRight, CircleHelp, Send, ShieldCheck, Sparkles } from "lucide-react";
+import {
+  ArrowRight,
+  BookOpen,
+  CircleHelp,
+  ClipboardList,
+  Send,
+  ShieldCheck,
+  Sparkles,
+} from "lucide-react";
+import { StatusBadge } from "@/components/ui/StatusBadge";
 import { EXAMPLE_PROMPTS } from "@/lib/constants";
-import type { ChatMessage } from "@/types";
+import type { ChatMessage, OrchestrationResult } from "@/types";
 
 export interface AssistantProps {
   messages: ChatMessage[];
@@ -12,6 +21,40 @@ export interface AssistantProps {
   onQueryChange: (value: string) => void;
   onSend: (text?: string) => void;
   onRequest: () => void;
+}
+
+interface CreatedRequestSummary {
+  taskId: string;
+  title: string;
+  category: string;
+  status: string;
+}
+
+function extractCreatedRequest(
+  workflow?: OrchestrationResult,
+): CreatedRequestSummary | null {
+  if (!workflow) return null;
+  const taskExecution = workflow.executions.find(
+    (execution) =>
+      execution.agent === "TASK" &&
+      (execution.status === "WAITING_FOR_APPROVAL" || execution.status === "COMPLETED"),
+  );
+  const data = taskExecution?.data;
+  if (
+    !data ||
+    typeof data.taskId !== "string" ||
+    typeof data.title !== "string" ||
+    typeof data.category !== "string" ||
+    typeof data.status !== "string"
+  ) {
+    return null;
+  }
+  return {
+    taskId: data.taskId,
+    title: data.title,
+    category: data.category,
+    status: data.status,
+  };
 }
 
 /** Conversational onboarding assistant backed by local records and orchestration. */
@@ -52,39 +95,107 @@ export function Assistant({
         </div>
 
         <div className="messages">
-          {messages.map((message, index) => (
-            <div className={`message-row ${message.role}`} key={`${message.role}-${index}`}>
-              {message.role === "assistant" && (
-                <div className="message-avatar">
-                  <Sparkles size={14} />
-                </div>
-              )}
-              <div className="message-content">
-                <div className="message-bubble">{message.text}</div>
-                {message.sources && message.sources.length > 0 && (
-                  <div className="source-list">
-                    {message.sources.map((source) => (
-                      <div className="source-card" key={source.id}>
-                        <div>
-                          <strong>{source.title}</strong>
-                          <span>
-                            {source.category} · {source.location}
-                          </span>
-                        </div>
-                        {source.isDemo && <span className="source-demo">DEMO DATA</span>}
-                        <p>{source.body}</p>
-                      </div>
-                    ))}
+          {messages.map((message, index) => {
+            const createdRequest = extractCreatedRequest(message.workflow);
+
+            return (
+              <div className={`message-row ${message.role}`} key={`${message.role}-${index}`}>
+                {message.role === "assistant" && (
+                  <div className="message-avatar">
+                    <Sparkles size={14} />
                   </div>
                 )}
+                <div className="message-content">
+                  <div className="message-bubble">{message.text}</div>
+
+                  {createdRequest && (
+                    <div className="assistant-section">
+                      <div className="assistant-section-label">
+                        <ClipboardList size={12} /> CREATED REQUEST
+                      </div>
+                      <div className="created-request-card">
+                        <div className="request-title-row">
+                          <strong>{createdRequest.title}</strong>
+                          <StatusBadge status={createdRequest.status} />
+                        </div>
+                        <div className="request-meta">
+                          <span>ID: {createdRequest.taskId}</span>
+                          <span>·</span>
+                          <span>{createdRequest.category}</span>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  {message.workflow && (
+                    <div className="assistant-section">
+                      <div className="assistant-section-label">WORKFLOW &amp; AGENTS</div>
+                      <div className="source-card">
+                        <div className="orchestrator-badges">
+                          <span>WORKFLOW: {message.workflow.workflowId}</span>
+                          <span>
+                            STATUS: {message.workflow.status.replaceAll("_", " ")}
+                          </span>
+                          <span>AGENTS: {message.workflow.agents.join(" → ")}</span>
+                          {message.workflow.requiresApproval && (
+                            <span className="orchestrator-approval">
+                              APPROVAL REQUIRED
+                            </span>
+                          )}
+                        </div>
+                        {message.workflow.executions.map((execution) => {
+                          const step = message.workflow?.steps.find(
+                            (item) => item.agent === execution.agent,
+                          );
+                          return (
+                            <div className="orchestrator-execution" key={execution.agent}>
+                              <strong>
+                                {execution.agent} ·{" "}
+                                {execution.status.replaceAll("_", " ")}
+                                {step && step.dependsOn.length > 0
+                                  ? ` (after ${step.dependsOn.join(", ")})`
+                                  : ""}
+                              </strong>
+                              <span>{execution.output}</span>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+
+                  {message.sources && message.sources.length > 0 && (
+                    <div className="assistant-section">
+                      <div className="assistant-section-label">
+                        <BookOpen size={12} /> KNOWLEDGE USED
+                      </div>
+                      <div className="source-list">
+                        {message.sources.map((source) => (
+                          <div className="source-card" key={source.id}>
+                            <div>
+                              <strong>{source.title}</strong>
+                              <span>
+                                {source.category} · {source.location}
+                              </span>
+                            </div>
+                            {source.isDemo && (
+                              <span className="source-demo">DEMO DATA</span>
+                            )}
+                            <p>{source.body}</p>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
               </div>
-            </div>
-          ))}
+            );
+          })}
           {sending && (
             <div className="typing-indicator">
               <span />
               <span />
-              <span /> Searching the local directory…
+              <span /> Coordinating onboarding agents…
             </div>
           )}
         </div>

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { sendManagerRequestEmail } from "@/server/email";
 import { getSession } from "@/server/auth";
 import { prisma } from "@/server/db";
+import { createOnboardingTask } from "@/server/ai/tools/task-manager";
 
 export async function GET(request: NextRequest) {
   const session = getSession(request);
@@ -9,6 +10,10 @@ export async function GET(request: NextRequest) {
 
   try {
     const tasks = await prisma.onboardingTask.findMany({
+      where:
+        session.role === "manager"
+          ? undefined
+          : { owner: { in: [session.username, "Onboarding support"] } },
       orderBy: { createdAt: "desc" },
       take: 50,
     });
@@ -47,25 +52,22 @@ export async function POST(request: NextRequest) {
       { status: 400 },
     );
   }
-  if (!["Facilities", "IT & Access", "Learning", "Other"].includes(category)) {
+  if (
+    category !== "Facilities" &&
+    category !== "IT & Access" &&
+    category !== "Learning" &&
+    category !== "Other"
+  ) {
     return NextResponse.json({ error: "Choose a valid request category." }, { status: 400 });
   }
 
   try {
-    const task = await prisma.onboardingTask.create({
-      data: {
-        title,
-        description,
-        category,
-        location: location.slice(0, 100) || "Bengaluru",
-        status: "PENDING_APPROVAL",
-        activities: {
-          create: {
-            action: "Request submitted",
-            details: "Awaiting review by an authorized human. No external system was contacted.",
-          },
-        },
-      },
+    const task = await createOnboardingTask({
+      title,
+      description,
+      category,
+      location: location || "Bengaluru",
+      username: session.username,
     });
     const emailNotification = await sendManagerRequestEmail(task);
     return NextResponse.json({ task, emailNotification }, { status: 201 });

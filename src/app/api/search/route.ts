@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { GoogleGenAI } from "@google/genai";
 import { getSession } from "@/server/auth";
-import { prisma } from "@/server/db";
+import { searchKnowledgeBase } from "@/server/ai/tools/knowledge-search";
 
 export async function POST(request: NextRequest) {
   if (!getSession(request)) {
@@ -36,32 +36,13 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  let items;
+  let results;
   try {
-    items = await prisma.knowledgeItem.findMany();
+    results = await searchKnowledgeBase({ query, limit: 3 });
   } catch (error) {
     console.error("Local onboarding search failed:", error);
     return NextResponse.json({ error: "Could not load the local onboarding directory." }, { status: 500 });
   }
-
-  const terms = query.toLowerCase().split(/\W+/).filter((term) => term.length > 2);
-  const results = items
-    .map((item) => {
-      const searchable = `${item.title} ${item.category} ${item.location} ${item.body}`.toLowerCase();
-      const score = terms.reduce((total, term) => total + (searchable.includes(term) ? 1 : 0), 0);
-      return { item, score };
-    })
-    .filter(({ score }) => score > 0)
-    .sort((a, b) => b.score - a.score)
-    .slice(0, 3)
-    .map(({ item }) => ({
-      id: item.id,
-      title: item.title,
-      category: item.category,
-      location: item.location,
-      body: item.body,
-      isDemo: item.isDemo,
-    }));
 
   if (results.length === 0) {
     return NextResponse.json({
