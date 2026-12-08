@@ -78,6 +78,8 @@ export type OrchestrationResult = {
   errors?: { agent: string; message: string }[];
 };
 
+export type RequestFilter = "all" | "pending";
+
 export type Section =
   | "Overview"
   | "AI assistant"

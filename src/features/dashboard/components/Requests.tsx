@@ -3,13 +3,15 @@
 import { ArrowRight, Check, ClipboardList } from "lucide-react";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { shortDate } from "@/lib/utils";
-import type { Task } from "@/types";
+import type { RequestFilter, Task } from "@/types";
 
 export interface RequestsProps {
   tasks: Task[];
+  filter: RequestFilter;
   loading: boolean;
   canCreateRequest: boolean;
   canCompleteRequests: boolean;
+  onFilterChange: (filter: RequestFilter) => void;
   onCreate: () => void;
   onUpdate: (task: Task, status: string) => void;
 }
@@ -17,13 +19,16 @@ export interface RequestsProps {
 /** Employee request tracker listing submitted onboarding requests. */
 export function Requests({
   tasks,
+  filter,
   loading,
   canCreateRequest,
   canCompleteRequests,
+  onFilterChange,
   onCreate,
   onUpdate,
 }: RequestsProps) {
-  const pendingCount = tasks.filter((task) => task.status === "PENDING_APPROVAL").length;
+  const pendingTasks = tasks.filter((task) => task.status === "PENDING_APPROVAL");
+  const visibleTasks = filter === "pending" ? pendingTasks : tasks;
 
   return (
     <div className="page-section">
@@ -40,33 +45,62 @@ export function Requests({
         )}
       </div>
 
-      <div className="filter-row">
-        <span className="filter-active">
+      <div className="filter-row" role="tablist" aria-label="Filter requests">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={filter === "all"}
+          className={filter === "all" ? "filter-active" : undefined}
+          onClick={() => onFilterChange("all")}
+        >
           All requests <small>{tasks.length}</small>
-        </span>
-        <span>
-          Pending review <small>{pendingCount}</small>
-        </span>
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={filter === "pending"}
+          className={filter === "pending" ? "filter-active" : undefined}
+          onClick={() => onFilterChange("pending")}
+        >
+          Pending review <small>{pendingTasks.length}</small>
+        </button>
       </div>
 
       <div className="request-list panel">
         {loading ? (
           <div className="empty-state">Loading local requests…</div>
-        ) : tasks.length === 0 ? (
-          <div className="empty-state">
-            <div className="empty-icon">
-              <ClipboardList size={21} />
-            </div>
-            <strong>No requests yet</strong>
-            <span>Submit a request when you need support during onboarding.</span>
-            {canCreateRequest && (
-              <button type="button" className="outline-button" onClick={onCreate}>
-                Create your first request
+        ) : visibleTasks.length === 0 ? (
+          filter === "pending" ? (
+            <div className="empty-state">
+              <div className="empty-icon">
+                <ClipboardList size={21} />
+              </div>
+              <strong>No pending requests</strong>
+              <span>There are no requests currently waiting for approval.</span>
+              <button
+                type="button"
+                className="outline-button"
+                onClick={() => onFilterChange("all")}
+              >
+                View all requests
               </button>
-            )}
-          </div>
+            </div>
+          ) : (
+            <div className="empty-state">
+              <div className="empty-icon">
+                <ClipboardList size={21} />
+              </div>
+              <strong>No requests yet</strong>
+              <span>Submit a request when you need support during onboarding.</span>
+              {canCreateRequest && (
+                <button type="button" className="outline-button" onClick={onCreate}>
+                  Create your first request
+                </button>
+              )}
+            </div>
+          )
         ) : (
-          tasks.map((task) => (
+          visibleTasks.map((task) => (
             <article className="request-row" key={task.id}>
               <div className="request-icon">
                 <ClipboardList size={18} />

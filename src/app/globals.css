@@ -375,7 +375,8 @@ h1, h2, h3 { font-family: Manrope, "Segoe UI", sans-serif; }
 .inline-request:hover { background: #f0eeff; }
 .page-section .page-heading { align-items: center; }
 .filter-row { display: flex; align-items: center; gap: 20px; margin: 7px 0 12px; border-bottom: 1px solid #ecebf1; color: #8f91a1; font-size: 10px; }
-.filter-row > span { padding: 0 0 10px; }
+.filter-row > span, .filter-row > button { padding: 0 0 10px; border: 0; background: transparent; cursor: pointer; font: inherit; color: inherit; }
+.filter-row > button:hover { color: #1769c2; }
 .filter-row small { margin-left: 5px; padding: 2px 5px; border-radius: 8px; color: #88899b; background: #f0eff4; font-size: 8px; }
 .filter-row .filter-active { margin-bottom: -1px; color: #6253bc; border-bottom: 2px solid #7161d0; font-weight: 700; }
 .request-list { overflow: hidden; }

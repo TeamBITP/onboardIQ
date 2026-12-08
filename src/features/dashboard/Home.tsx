@@ -1,5 +1,6 @@
 "use client";
 
+import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useState } from "react";
 import { Footer } from "@/components/layout/Footer";
 import { Sidebar } from "@/components/layout/Sidebar";
@@ -15,7 +16,23 @@ import { Requests } from "@/features/dashboard/components/Requests";
 import { useAssistantChat } from "@/features/dashboard/hooks/useAssistantChat";
 import { useDashboardData } from "@/features/dashboard/hooks/useDashboardData";
 import { useAuth } from "@/hooks/use-session";
-import type { Section } from "@/types";
+import type { RequestFilter, Section } from "@/types";
+
+const SECTION_TO_PARAM: Record<Exclude<Section, "Chat">, string> = {
+  Overview: "overview",
+  "AI assistant": "assistant",
+  "My requests": "requests",
+  Approvals: "approvals",
+  "Knowledge base": "knowledge",
+};
+
+const PARAM_TO_SECTION: Record<string, Section> = {
+  overview: "Overview",
+  assistant: "AI assistant",
+  requests: "My requests",
+  approvals: "Approvals",
+  knowledge: "Knowledge base",
+};
 
 /** Root interactive onboarding workspace component. */
 export function Home() {
@@ -34,9 +51,34 @@ export function Home() {
     signOut,
   } = useAuth();
 
-  const [section, setSection] = useState<Section>("Overview");
+  const router = useRouter();
+  const searchParams = useSearchParams();
   const [notice, setNotice] = useState("");
   const [showRequestForm, setShowRequestForm] = useState(false);
+
+  const sectionParam = searchParams.get("section") ?? "overview";
+  const rawSection = PARAM_TO_SECTION[sectionParam] ?? "Overview";
+  const section: Section =
+    rawSection === "Approvals" && user?.role !== "manager" ? "Overview" : rawSection;
+  const requestFilter: RequestFilter =
+    searchParams.get("filter") === "pending" ? "pending" : "all";
+
+  const navigate = useCallback(
+    (nextSection: Section, nextFilter?: RequestFilter) => {
+      const params = new URLSearchParams();
+      if (nextSection !== "Overview") {
+        const slug =
+          SECTION_TO_PARAM[nextSection as Exclude<Section, "Chat">] ?? "overview";
+        params.set("section", slug);
+      }
+      if (nextSection === "My requests") {
+        params.set("filter", nextFilter ?? "all");
+      }
+      const queryString = params.toString();
+      router.push(queryString ? `/?${queryString}` : "/");
+    },
+    [router],
+  );
 
   const handleUnauthorized = useCallback(
     (message: string) => {
@@ -70,14 +112,14 @@ export function Home() {
     event.preventDefault();
     const ok = await signIn();
     if (ok) {
-      setSection("Overview");
+      navigate("Overview");
     }
   }
 
   async function handleSignOut() {
     try {
       await signOut();
-      setSection("Overview");
+      router.replace("/");
       setShowRequestForm(false);
       setNotice("");
     } catch (error) {
@@ -93,7 +135,7 @@ export function Home() {
   }) {
     try {
       setShowRequestForm(false);
-      setSection("My requests");
+      navigate("My requests", "all");
       await createRequest(payload);
     } catch (error) {
       setNotice(error instanceof Error ? error.message : "Could not submit the request.");
@@ -128,7 +170,7 @@ export function Home() {
         user={user}
         section={section}
         pendingCount={pendingTasks.length}
-        onSelectSection={setSection}
+        onSelectSection={(nextSection) => navigate(nextSection)}
         onLocationNotice={() =>
           setNotice("This demo is scoped to one Bengaluru office location.")
         }
@@ -138,7 +180,7 @@ export function Home() {
         <Topbar
           user={user}
           section={section}
-          onSelectApprovals={() => setSection("Approvals")}
+          onSelectApprovals={() => navigate("Approvals")}
           onSignOut={() => void handleSignOut()}
         />
 
@@ -153,13 +195,15 @@ export function Home() {
               loading={loading}
               displayName={user.username === "manager" ? "Manager" : "Utkarsh"}
               canCreateRequest={user.role === "user"}
-              onChat={() => setSection("AI assistant")}
+              onChat={() => navigate("AI assistant")}
               onRequest={() => setShowRequestForm(true)}
-              onViewTasks={() => setSection("My requests")}
+              onViewTasks={() => navigate("My requests", "all")}
               onViewApprovals={() =>
-                setSection(user.role === "manager" ? "Approvals" : "My requests")
+                user.role === "manager"
+                  ? navigate("Approvals")
+                  : navigate("My requests", "pending")
               }
-              onViewKnowledge={() => setSection("Knowledge base")}
+              onViewKnowledge={() => navigate("Knowledge base")}
             />
           )}
 
@@ -178,9 +222,11 @@ export function Home() {
           {section === "My requests" && (
             <Requests
               tasks={tasks}
+              filter={requestFilter}
               loading={loading}
               canCreateRequest={user.role === "user"}
               canCompleteRequests={user.role === "user"}
+              onFilterChange={(nextFilter) => navigate("My requests", nextFilter)}
               onCreate={() => setShowRequestForm(true)}
               onUpdate={(task, status) => void updateTask(task, status)}
             />
@@ -191,7 +237,7 @@ export function Home() {
               tasks={pendingTasks}
               loading={loading}
               onUpdate={(task, status) => void updateTask(task, status)}
-              onRequests={() => setSection("My requests")}
+              onRequests={() => navigate("My requests", "all")}
             />
           )}
 
