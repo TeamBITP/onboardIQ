@@ -14,6 +14,9 @@ import { RequestModal } from "@/features/dashboard/components/RequestModal";
 import { Requests } from "@/features/dashboard/components/Requests";
 import { useAssistantChat } from "@/features/dashboard/hooks/useAssistantChat";
 import { useDashboardData } from "@/features/dashboard/hooks/useDashboardData";
+import { Onboarding } from "@/features/onboarding/Onboarding";
+import { ONBOARDING_REQUESTS, type OnboardingRequest } from "@/features/onboarding/checklist";
+import { useOnboardingProgress } from "@/features/onboarding/useOnboardingProgress";
 import { useAuth } from "@/hooks/use-session";
 import type { Section } from "@/types";
 
@@ -36,11 +39,20 @@ export function Home() {
 
   const [section, setSection] = useState<Section>("Overview");
   const [notice, setNotice] = useState("");
-  const [showRequestForm, setShowRequestForm] = useState(false);
+  const [requestForm, setRequestForm] = useState<"general" | OnboardingRequest | null>(null);
+  const [selectedRequestId, setSelectedRequestId] = useState<string>();
+  const progress = useOnboardingProgress(user?.username);
+
+  function navigate(nextSection: Section) {
+    setSelectedRequestId(undefined);
+    setSection(nextSection);
+    if (nextSection === "Onboarding") void refresh();
+  }
 
   const handleUnauthorized = useCallback(
     (message: string) => {
       setUser(null);
+      setRequestForm(null);
       setAuthError(message);
     },
     [setAuthError, setUser],
@@ -53,6 +65,7 @@ export function Home() {
     loading,
     pendingTasks,
     openTasks,
+    refresh,
     createRequest,
     updateTask,
   } = useDashboardData({
@@ -74,8 +87,8 @@ export function Home() {
   async function handleSignOut() {
     try {
       await signOut();
-      setSection("Overview");
-      setShowRequestForm(false);
+      navigate("Overview");
+      setRequestForm(null);
       setNotice("");
     } catch (error) {
       setNotice(error instanceof Error ? error.message : "Could not sign out.");
@@ -88,13 +101,9 @@ export function Home() {
     category: string;
     location: string;
   }) {
-    try {
-      setShowRequestForm(false);
-      setSection("My requests");
-      await createRequest(payload);
-    } catch (error) {
-      setNotice(error instanceof Error ? error.message : "Could not submit the request.");
-    }
+    await createRequest(payload);
+    setRequestForm(null);
+    if (requestForm === "general") navigate("My requests");
   }
 
   if (authLoading) {
@@ -125,7 +134,7 @@ export function Home() {
         user={user}
         section={section}
         pendingCount={pendingTasks.length}
-        onSelectSection={setSection}
+        onSelectSection={navigate}
         onLocationNotice={() =>
           setNotice("This demo is scoped to one Bengaluru office location.")
         }
@@ -151,12 +160,29 @@ export function Home() {
               displayName={user.username === "manager" ? "Manager" : "Utkarsh"}
               canCreateRequest={user.role === "user"}
               onChat={() => setSection("AI assistant")}
-              onRequest={() => setShowRequestForm(true)}
-              onViewTasks={() => setSection("My requests")}
+              onRequest={() => setRequestForm("general")}
+              onViewTasks={() => navigate("My requests")}
+              progress={progress}
+              onViewOnboarding={() => navigate("Onboarding")}
               onViewApprovals={() =>
                 setSection(user.role === "manager" ? "Approvals" : "My requests")
               }
               onViewKnowledge={() => setSection("Knowledge base")}
+            />
+          )}
+
+          {section === "Onboarding" && (
+            <Onboarding
+              username={user.username}
+              progress={progress}
+              tasks={tasks}
+              requestsLoading={loading}
+              canCreateRequest={user.role === "user"}
+              onRequest={setRequestForm}
+              onViewRequest={(id) => {
+                setSelectedRequestId(id);
+                setSection("My requests");
+              }}
             />
           )}
 
@@ -168,7 +194,7 @@ export function Home() {
               canCreateRequest={user.role === "user"}
               onQueryChange={setQuery}
               onSend={(text) => void sendMessage(text)}
-              onRequest={() => setShowRequestForm(true)}
+              onRequest={() => setRequestForm("general")}
             />
           )}
 
@@ -178,7 +204,8 @@ export function Home() {
               loading={loading}
               canCreateRequest={user.role === "user"}
               canCompleteRequests={user.role === "user"}
-              onCreate={() => setShowRequestForm(true)}
+              selectedRequestId={selectedRequestId}
+              onCreate={() => setRequestForm("general")}
               onUpdate={(task, status) => void updateTask(task, status)}
             />
           )}
@@ -200,11 +227,13 @@ export function Home() {
         </div>
       </section>
 
-      <RequestModal
-        open={showRequestForm}
-        onClose={() => setShowRequestForm(false)}
-        onSubmit={handleCreateRequest}
-      />
+      {requestForm && (
+        <RequestModal
+          preset={requestForm === "general" ? undefined : ONBOARDING_REQUESTS[requestForm]}
+          onClose={() => setRequestForm(null)}
+          onSubmit={handleCreateRequest}
+        />
+      )}
     </main>
   );
 }

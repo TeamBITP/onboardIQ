@@ -1,8 +1,9 @@
-import { BookOpen, ClipboardList, FileCheck2, LayoutDashboard, MessageCircle } from "lucide-react";
+import { BookOpen, ClipboardList, ListChecks, FileCheck2, LayoutDashboard, MessageCircle } from "lucide-react";
 import type { ChatMessage, Section } from "@/types";
 
 export const NAV_ITEMS: { label: Section; icon: typeof LayoutDashboard }[] = [
   { label: "Overview", icon: LayoutDashboard },
+  { label: "Onboarding", icon: ListChecks },
   { label: "AI assistant", icon: MessageCircle },
   { label: "My requests", icon: ClipboardList },
   { label: "Knowledge base", icon: BookOpen },

@@ -77,6 +77,7 @@ export type OrchestrationResult = {
 
 export type Section =
   | "Overview"
+  | "Onboarding"
   | "AI assistant"
   | "My requests"
   | "Approvals"

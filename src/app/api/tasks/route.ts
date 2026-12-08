@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { TRACKED_ONBOARDING_REQUESTS } from "@/features/onboarding/checklist";
 import { sendManagerRequestEmail } from "@/server/email";
 import { getSession } from "@/server/auth";
 import { prisma } from "@/server/db";
@@ -12,6 +13,15 @@ export async function GET(request: NextRequest) {
       orderBy: { createdAt: "desc" },
       take: 50,
     });
+    // Keep the latest checklist-related requests linkable after older entries leave the main list.
+    for (const preset of Object.values(TRACKED_ONBOARDING_REQUESTS)) {
+      if (tasks.some(({ title, category }) => title === preset.title && category === preset.category)) continue;
+      const latest = await prisma.onboardingTask.findFirst({
+        where: preset,
+        orderBy: { createdAt: "desc" },
+      });
+      if (latest) tasks.push(latest);
+    }
     return NextResponse.json(tasks);
   } catch (error) {
     console.error("Failed to load onboarding tasks:", error);

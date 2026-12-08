@@ -49,3 +49,10 @@ model TeamMessage {
 
   @@index([createdAt])
 }
+
+model OnboardingCompletion {
+  username String
+  step     String
+
+  @@id([username, step])
+}

@@ -5,7 +5,7 @@ import { useState, type FormEvent } from "react";
 import { DEMO_LOCATION, REQUEST_CATEGORIES } from "@/lib/constants";
 
 export interface RequestModalProps {
-  open: boolean;
+  preset?: { title: string; category: string };
   onClose: () => void;
   onSubmit: (payload: {
     title: string;
@@ -16,39 +16,47 @@ export interface RequestModalProps {
 }
 
 /** Modal dialog for submitting a new local onboarding request. */
-export function RequestModal({ open, onClose, onSubmit }: RequestModalProps) {
-  const [title, setTitle] = useState("");
+export function RequestModal({ preset, onClose, onSubmit }: RequestModalProps) {
+  const [title, setTitle] = useState(preset?.title ?? "");
   const [description, setDescription] = useState("");
-  const [category, setCategory] = useState<string>(REQUEST_CATEGORIES[0]);
-
-  if (!open) return null;
+  const [category, setCategory] = useState<string>(preset?.category ?? REQUEST_CATEGORIES[0]);
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState("");
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    await onSubmit({
-      title,
-      description,
-      category,
-      location: DEMO_LOCATION,
-    });
-    setTitle("");
-    setDescription("");
+    if (submitting) return;
+    setSubmitting(true);
+    setError("");
+    try {
+      await onSubmit({ title, description, category, location: DEMO_LOCATION });
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : "Could not submit the request.");
+      setSubmitting(false);
+    }
   }
 
   return (
     <div
       className="modal-backdrop"
       onMouseDown={(event) => {
-        if (event.target === event.currentTarget) onClose();
+        if (!submitting && event.target === event.currentTarget) onClose();
       }}
     >
-      <form className="request-modal" onSubmit={(event) => void handleSubmit(event)}>
+      <form
+        className="request-modal"
+        aria-labelledby="request-modal-title"
+        onKeyDown={(event) => {
+          if (event.key === "Escape" && !submitting) onClose();
+        }}
+        onSubmit={(event) => void handleSubmit(event)}
+      >
         <div className="modal-heading">
           <div>
             <span className="eyebrow">LOCAL WORKFLOW</span>
-            <h2>Submit a request</h2>
+            <h2 id="request-modal-title">Submit a request</h2>
           </div>
-          <button type="button" className="icon-button" onClick={onClose} aria-label="Close">
+          <button type="button" className="icon-button" onClick={onClose} disabled={submitting} aria-label="Close">
             <X size={18} />
           </button>
         </div>
@@ -61,6 +69,8 @@ export function RequestModal({ open, onClose, onSubmit }: RequestModalProps) {
           <input
             required
             maxLength={120}
+            autoFocus={!preset}
+            readOnly={Boolean(preset)}
             value={title}
             onChange={(event) => setTitle(event.target.value)}
             placeholder="e.g. Register for cab service"
@@ -68,7 +78,7 @@ export function RequestModal({ open, onClose, onSubmit }: RequestModalProps) {
         </label>
         <label>
           Category
-          <select value={category} onChange={(event) => setCategory(event.target.value)}>
+          <select disabled={Boolean(preset)} value={category} onChange={(event) => setCategory(event.target.value)}>
             {REQUEST_CATEGORIES.map((option) => (
               <option key={option} value={option}>
                 {option}
@@ -82,6 +92,7 @@ export function RequestModal({ open, onClose, onSubmit }: RequestModalProps) {
             required
             maxLength={1000}
             rows={4}
+            autoFocus={Boolean(preset)}
             value={description}
             onChange={(event) => setDescription(event.target.value)}
             placeholder="Add the details the support team needs..."
@@ -90,8 +101,9 @@ export function RequestModal({ open, onClose, onSubmit }: RequestModalProps) {
         <div className="modal-location">
           <MapPin size={15} /> Wipro · Bengaluru / Kodathi (demo)
         </div>
-        <button className="primary-button full-button" type="submit">
-          Submit for review <ArrowRight size={16} />
+        {error && <p role="alert">{error}</p>}
+        <button className="primary-button full-button" type="submit" disabled={submitting}>
+          {submitting ? "Submitting?" : "Submit for review"} <ArrowRight size={16} />
         </button>
       </form>
     </div>
