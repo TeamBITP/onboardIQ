@@ -58,8 +58,9 @@ export type AgentStep = {
 
 export type AgentExecution = {
   agent: string;
-  status: "COMPLETED" | "WAITING_FOR_APPROVAL" | "SKIPPED";
+  status: "PENDING" | "RUNNING" | "COMPLETED" | "WAITING_FOR_APPROVAL" | "FAILED" | "SKIPPED";
   output: string;
+  error?: string;
   data?: Record<string, unknown>;
 };
 
@@ -73,6 +74,8 @@ export type OrchestrationResult = {
   steps: AgentStep[];
   status: string;
   executions: AgentExecution[];
+  sources?: KnowledgeItem[];
+  errors?: { agent: string; message: string }[];
 };
 
 export type Section =

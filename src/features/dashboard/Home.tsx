@@ -74,7 +74,9 @@ export function Home() {
     onNotice: setNotice,
   });
 
-  const { messages, query, sending, setQuery, sendMessage } = useAssistantChat();
+  const { messages, query, sending, setQuery, sendMessage } = useAssistantChat({
+    onTaskCreated: refresh,
+  });
 
   async function handleSignIn(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();

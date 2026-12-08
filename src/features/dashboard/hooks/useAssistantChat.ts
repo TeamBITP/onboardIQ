@@ -5,10 +5,14 @@ import { sendOrchestratePrompt } from "@/features/dashboard/api";
 import { INITIAL_ASSISTANT_MESSAGE } from "@/lib/constants";
 import type { ChatMessage } from "@/types";
 
+export interface UseAssistantChatOptions {
+  onTaskCreated?: () => Promise<void> | void;
+}
+
 /**
  * Manages AI assistant chat messages, draft query, and orchestrator requests.
  */
-export function useAssistantChat() {
+export function useAssistantChat({ onTaskCreated }: UseAssistantChatOptions = {}) {
   const [messages, setMessages] = useState<ChatMessage[]>([INITIAL_ASSISTANT_MESSAGE]);
   const [query, setQuery] = useState("");
   const [sending, setSending] = useState(false);
@@ -27,10 +31,25 @@ export function useAssistantChat() {
           data.status === "WAITING_FOR_APPROVAL"
             ? " Human approval is required before sensitive action can proceed."
             : "";
+
         setMessages((current) => [
           ...current,
-          { role: "assistant", text: `${data.summary}${waiting}`, workflow: data },
+          {
+            role: "assistant",
+            text: `${data.summary}${waiting}`,
+            sources: data.sources,
+            workflow: data,
+          },
         ]);
+
+        const createdTask = data.executions.some(
+          (execution) =>
+            execution.agent === "TASK" &&
+            (execution.status === "WAITING_FOR_APPROVAL" || execution.status === "COMPLETED"),
+        );
+        if (createdTask && onTaskCreated) {
+          await onTaskCreated();
+        }
       } catch (error) {
         setMessages((current) => [
           ...current,
@@ -43,7 +62,7 @@ export function useAssistantChat() {
         setSending(false);
       }
     },
-    [query, sending],
+    [onTaskCreated, query, sending],
   );
 
   return {

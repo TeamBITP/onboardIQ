@@ -35,6 +35,13 @@ export async function PATCH(
   try {
     const task = await prisma.onboardingTask.findUnique({ where: { id } });
     if (!task) return NextResponse.json({ error: "Request not found." }, { status: 404 });
+    if (
+      session.role === "user" &&
+      task.owner !== session.username &&
+      task.owner !== "Onboarding support"
+    ) {
+      return NextResponse.json({ error: "You can only update your own requests." }, { status: 403 });
+    }
     if (!allowedTransitions[task.status]?.includes(body.status)) {
       return NextResponse.json(
         { error: `Cannot change a ${task.status.toLowerCase().replace("_", " ")} request to that status.` },
