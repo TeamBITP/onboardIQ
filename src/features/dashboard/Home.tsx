@@ -74,7 +74,7 @@ export function Home() {
     onNotice: setNotice,
   });
 
-  const { messages, query, sending, setQuery, sendMessage } = useAssistantChat({
+  const { messages, query, sending, progress: workflowProgress, setQuery, sendMessage } = useAssistantChat({
     onTaskCreated: refresh,
   });
 
@@ -193,6 +193,7 @@ export function Home() {
               messages={messages}
               query={query}
               sending={sending}
+              progress={workflowProgress}
               canCreateRequest={user.role === "user"}
               onQueryChange={setQuery}
               onSend={(text) => void sendMessage(text)}
