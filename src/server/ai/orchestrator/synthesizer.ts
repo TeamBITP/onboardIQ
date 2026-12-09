@@ -1,0 +1,366 @@
+import { formatRelevantContactText } from "@/server/ai/contacts";
+import type { WorkflowState } from "@/server/ai/orchestrator/state";
+import type { AgentName, WorkflowStatus } from "@/server/ai/schemas/agent.schema";
+import { generateAgentText, type GeminiTextOptions } from "@/server/ai/tools/gemini";
+
+export interface RetrievedTopicInfo {
+  topic: "IT & access" | "learning" | "facilities" | "general onboarding";
+  summary: string;
+  details?: string[];
+}
+
+export interface SynthesisInput {
+  userMessage: string;
+  workflowStatus: WorkflowStatus;
+  retrievedInformation: RetrievedTopicInfo[];
+  unavailableTopics: string[];
+  hasTaskCreated: boolean;
+  hasMixedOutOfScope: boolean;
+  relevantContacts: string | null;
+}
+
+export interface SynthesizeOptions {
+  hasMixedOutOfScope?: boolean;
+  generateTextFn?: (options: GeminiTextOptions) => Promise<string>;
+  timeoutMs?: number;
+}
+
+const TOPIC_LABELS: Record<AgentName, string> = {
+  SEARCH: "onboarding search",
+  IT_ACCESS: "IT & access",
+  LEARNING: "learning recommendations",
+  FACILITIES: "office & facilities",
+  TASK: "request submission",
+  MAIL: "manager notification",
+};
+
+const SYNTHESIZER_SYSTEM_PROMPT = [
+  "You are the OnboardIQ response writer.",
+  "Write ONE concise, natural, helpful answer to the employee's question using ONLY the supplied JSON facts.",
+  "Rules:",
+  "1. Never invent policies, steps, links, course names, or contact details not present in the JSON.",
+  "2. Never mention internal agent names, tool names, or technical error messages.",
+  "3. If unavailableTopics is non-empty, briefly mention in plain language that those details could not be retrieved right now (do not claim skipped items failed).",
+  "4. If hasTaskCreated is true, do NOT write a request-creation confirmation or claim anything was approved or emailed; the system appends the exact task confirmation separately.",
+  "5. Return plain text only (no JSON, no markdown headings).",
+].join(" ");
+
+const RECOGNIZED_TASK_STATUSES = new Set([
+  "PENDING_APPROVAL",
+  "APPROVED",
+  "IN_PROGRESS",
+  "COMPLETED",
+  "REJECTED",
+]);
+
+function getVerifiedCreatedTask(
+  state: WorkflowState,
+): { taskId: string; title: string; status: string } | null {
+  const taskExecStatus = state.executions.TASK?.status;
+  const candidate = state.createdTask
+    ? state.createdTask
+    : state.agentOutputs.TASK &&
+        (taskExecStatus === "WAITING_FOR_APPROVAL" || taskExecStatus === "COMPLETED")
+      ? state.agentOutputs.TASK
+      : null;
+
+  if (!candidate) return null;
+
+  const taskId = typeof candidate.taskId === "string" ? candidate.taskId.trim() : "";
+  const title = typeof candidate.title === "string" ? candidate.title.trim() : "";
+  const status = typeof candidate.status === "string" ? candidate.status.trim() : "";
+
+  if (!taskId || !title || !RECOGNIZED_TASK_STATUSES.has(status)) {
+    return null;
+  }
+
+  return { taskId, title, status };
+}
+
+function buildVerifiedTaskConfirmation(state: WorkflowState): string | null {
+  const task = getVerifiedCreatedTask(state);
+  if (!task) return null;
+
+  const statusText =
+    task.status === "PENDING_APPROVAL"
+      ? "pending your manager's approval"
+      : `status: ${task.status}`;
+
+  const mail = state.agentOutputs.MAIL;
+  const mailSentence = mail
+    ? " A notification draft is ready and will not be sent until approved."
+    : "";
+
+  return `Done. I've created request ${task.taskId} (${task.title}), ${statusText}.${mailSentence}`;
+}
+
+function collectRetrievedInformation(state: WorkflowState): RetrievedTopicInfo[] {
+  const info: RetrievedTopicInfo[] = [];
+  const search = state.agentOutputs.SEARCH;
+  const itAccess = state.agentOutputs.IT_ACCESS;
+  const learning = state.agentOutputs.LEARNING;
+  const facilities = state.agentOutputs.FACILITIES;
+
+  if (itAccess && itAccess.sourcesUsed.length > 0 && itAccess.guidance) {
+    info.push({
+      topic: "IT & access",
+      summary: itAccess.guidance,
+      ...(itAccess.prerequisites.length > 0 ? { details: itAccess.prerequisites } : {}),
+    });
+  }
+  if (learning && learning.sourcesUsed.length > 0 && learning.guidance) {
+    info.push({
+      topic: "learning",
+      summary: learning.guidance,
+      ...(learning.checklist.length > 0 ? { details: learning.checklist } : {}),
+    });
+  }
+  if (facilities && facilities.sourcesUsed.length > 0 && facilities.guidance) {
+    info.push({
+      topic: "facilities",
+      summary: facilities.guidance,
+    });
+  }
+
+  if (info.length === 0 && search && search.hasMatches && search.groundedSummary) {
+    info.push({
+      topic: "general onboarding",
+      summary: search.groundedSummary,
+    });
+  }
+
+  return info;
+}
+
+function collectUnavailableTopics(state: WorkflowState): string[] {
+  const unavailable: string[] = [];
+  for (const [agent, exec] of Object.entries(state.executions)) {
+    if (exec?.status === "FAILED") {
+      const label = TOPIC_LABELS[agent as AgentName] ?? "requested information";
+      unavailable.push(label);
+    }
+  }
+  return unavailable;
+}
+
+/**
+ * Builds a sanitized, structured synthesis payload containing only grounded
+ * domain outputs, verified task state, and safe labels for failed topics.
+ */
+export async function buildSynthesisInput(
+  state: WorkflowState,
+  hasMixedOutOfScope = false,
+): Promise<SynthesisInput> {
+  const retrievedInformation = collectRetrievedInformation(state);
+  const unavailableTopics = collectUnavailableTopics(state);
+  const hasTaskCreated = Boolean(getVerifiedCreatedTask(state));
+
+  const relevantContacts =
+    unavailableTopics.length > 0
+      ? await formatRelevantContactText(state.userMessage)
+      : null;
+
+  return {
+    userMessage: state.userMessage,
+    workflowStatus: state.status,
+    retrievedInformation,
+    unavailableTopics,
+    hasTaskCreated,
+    hasMixedOutOfScope,
+    relevantContacts,
+  };
+}
+
+/**
+ * Deterministic summary builder used both as a fast-path for simple workflows
+ * and as a safe fallback if Gemini synthesis fails or returns invalid text.
+ */
+export async function buildDeterministicSummary(
+  state: WorkflowState,
+  hasMixedOutOfScope = false,
+): Promise<string> {
+  const taskConfirmation = buildVerifiedTaskConfirmation(state);
+  const retrieved = collectRetrievedInformation(state);
+  const unavailable = collectUnavailableTopics(state);
+
+  // If a task was created without separate learning/multi-domain info to include,
+  // return the verified task confirmation directly.
+  const hasNonTaskDomainGuidance = retrieved.some(
+    (item) => item.topic === "learning" || (item.topic === "facilities" && state.agentOutputs.IT_ACCESS),
+  );
+
+  if (taskConfirmation && !hasNonTaskDomainGuidance && unavailable.length === 0) {
+    const parts = [taskConfirmation];
+    if (hasMixedOutOfScope) {
+      parts.push("The non-onboarding part of your message is outside what I can help with.");
+    }
+    return parts.join(" ");
+  }
+
+  if (retrieved.length === 0 && !taskConfirmation) {
+    const contactText = await formatRelevantContactText(state.userMessage);
+    const unavailableText =
+      unavailable.length > 0
+        ? `I couldn't retrieve ${unavailable.join(" or ")} right now.`
+        : "I don't have details on that yet.";
+
+    if (!contactText) {
+      return unavailable.length > 0
+        ? `${unavailableText} Please try again later.`
+        : unavailableText;
+    }
+
+    const message =
+      unavailable.length > 0
+        ? `${unavailableText} Please try again or reach out to the relevant contact below:`
+        : unavailableText;
+
+    return [message, "", contactText].join("\n");
+  }
+
+  const parts: string[] = [];
+
+  for (const item of retrieved) {
+    // When a task was created for IT_ACCESS/FACILITIES, omit redundant guidance for that same domain
+    if (
+      taskConfirmation &&
+      ((item.topic === "IT & access" && state.agentOutputs.IT_ACCESS) ||
+        (item.topic === "facilities" && state.agentOutputs.FACILITIES && !state.agentOutputs.IT_ACCESS))
+    ) {
+      continue;
+    }
+    parts.push(item.summary);
+  }
+
+  if (taskConfirmation) {
+    parts.push(taskConfirmation);
+  }
+
+  if (unavailable.length > 0) {
+    parts.push(
+      `I couldn't retrieve ${unavailable.join(" or ")} right now.`,
+    );
+  }
+
+  if (hasMixedOutOfScope) {
+    parts.push("The non-onboarding part of your message is outside what I can help with.");
+  }
+
+  return parts.join(" ");
+}
+
+function isValidSynthesizedInfo(text: string, hasTaskCreated: boolean): boolean {
+  const clean = text.trim();
+  if (!clean) return false;
+
+  // Reject hallucinated approvals, provisioning, or sent emails
+  if (
+    /\b(has been approved|already approved|access(?: has been)? granted|laptop(?: has been)? (?:issued|assigned)|email(?: was| has been)? sent)\b/i.test(
+      clean,
+    )
+  ) {
+    return false;
+  }
+
+  // Reject leaked internal agent names or raw error markers
+  if (
+    /\b(IT_ACCESS|SEARCH|LEARNING|FACILITIES|TASK|MAIL|Model request timed out|PrismaClient)\b/.test(
+      clean,
+    )
+  ) {
+    return false;
+  }
+
+  // Reject unverified or duplicated task-creation claims
+  if (!hasTaskCreated && /\b(created request|I've created request)\b/i.test(clean)) {
+    return false;
+  }
+  if (
+    hasTaskCreated &&
+    /\b(created request|I've created request|pending your manager's approval)\b/i.test(clean)
+  ) {
+    return false;
+  }
+
+  return true;
+}
+
+/**
+ * Produces the final user-facing response from WorkflowState.
+ * Uses deterministic fast-paths for simple/task-only workflows and falls back
+ * to `buildDeterministicSummary` if Gemini synthesis fails or violates safety checks.
+ */
+export async function synthesizeFinalResponse(
+  state: WorkflowState,
+  options: SynthesizeOptions = {},
+): Promise<string> {
+  const hasMixedOutOfScope = options.hasMixedOutOfScope ?? false;
+  const input = await buildSynthesisInput(state, hasMixedOutOfScope);
+  const taskConfirmation = buildVerifiedTaskConfirmation(state);
+
+  // Determine whether Gemini synthesis is genuinely needed:
+  // - Multiple informational topics, OR
+  // - Task created alongside extra informational guidance (e.g. LEARNING), OR
+  // - Partial failure alongside available info/task.
+  const hasExtraInfoWithTask =
+    Boolean(taskConfirmation) &&
+    input.retrievedInformation.some(
+      (item) =>
+        item.topic === "learning" ||
+        (item.topic === "facilities" && Boolean(state.agentOutputs.IT_ACCESS)),
+    );
+
+  const needsSynthesis =
+    input.retrievedInformation.length > 1 ||
+    hasExtraInfoWithTask ||
+    (input.unavailableTopics.length > 0 &&
+      (input.retrievedInformation.length > 0 || Boolean(taskConfirmation)));
+
+  if (!needsSynthesis) {
+    return buildDeterministicSummary(state, hasMixedOutOfScope);
+  }
+
+  // Exclude redundant task-driving guidance when TASK already created the request
+  const synthesisPayload: SynthesisInput = taskConfirmation
+    ? {
+        ...input,
+        retrievedInformation: input.retrievedInformation.filter(
+          (item) =>
+            !(item.topic === "IT & access" && state.agentOutputs.IT_ACCESS) &&
+            !(
+              item.topic === "facilities" &&
+              state.agentOutputs.FACILITIES &&
+              !state.agentOutputs.IT_ACCESS
+            ),
+        ),
+      }
+    : input;
+
+  try {
+    const callModel = options.generateTextFn ?? generateAgentText;
+    const synthesizedInfo = await callModel({
+      systemInstruction: SYNTHESIZER_SYSTEM_PROMPT,
+      input: JSON.stringify(synthesisPayload),
+      temperature: 0.1,
+      maxOutputTokens: 400,
+      retries: 0,
+      timeoutMs: options.timeoutMs ?? 10_000,
+    });
+
+    if (!isValidSynthesizedInfo(synthesizedInfo, input.hasTaskCreated)) {
+      return buildDeterministicSummary(state, hasMixedOutOfScope);
+    }
+
+    const parts = [synthesizedInfo.trim()];
+    if (taskConfirmation) {
+      parts.push(taskConfirmation);
+    }
+    if (hasMixedOutOfScope && !/outside what i can help with/i.test(synthesizedInfo)) {
+      parts.push("The non-onboarding part of your message is outside what I can help with.");
+    }
+
+    return parts.join(" ");
+  } catch {
+    return buildDeterministicSummary(state, hasMixedOutOfScope);
+  }
+}

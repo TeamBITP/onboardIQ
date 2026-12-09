@@ -14,6 +14,7 @@ export interface GeminiTextOptions {
   temperature?: number;
   maxOutputTokens?: number;
   retries?: number;
+  timeoutMs?: number;
 }
 
 /**
@@ -26,6 +27,7 @@ export async function generateAgentText({
   temperature = 0.2,
   maxOutputTokens = 600,
   retries = 1,
+  timeoutMs,
 }: GeminiTextOptions): Promise<string> {
   const apiKey = process.env.GEMINI_API_KEY?.trim();
   if (!apiKey) {
@@ -38,16 +40,27 @@ export async function generateAgentText({
   let lastError: unknown;
   for (let attempt = 0; attempt <= retries; attempt += 1) {
     try {
-      const interaction = await ai.interactions.create({
-        model,
-        input,
-        system_instruction: systemInstruction,
-        generation_config: {
-          temperature,
-          max_output_tokens: maxOutputTokens,
+      const requestOptions =
+        typeof timeoutMs === "number" && timeoutMs > 0
+          ? {
+              timeout_ms: timeoutMs,
+              signal: AbortSignal.timeout(timeoutMs),
+            }
+          : undefined;
+
+      const interaction = await ai.interactions.create(
+        {
+          model,
+          input,
+          system_instruction: systemInstruction,
+          generation_config: {
+            temperature,
+            max_output_tokens: maxOutputTokens,
+          },
+          store: false,
         },
-        store: false,
-      });
+        requestOptions,
+      );
 
       const text = interaction.output_text?.trim();
       if (!text) {
@@ -55,7 +68,14 @@ export async function generateAgentText({
       }
       return text;
     } catch (error) {
-      lastError = error;
+      const isTimeout =
+        error instanceof Error &&
+        (error.name === "TimeoutError" ||
+          error.name === "AbortError" ||
+          error.name === "RequestTimeoutError" ||
+          error.name === "RequestAbortedError" ||
+          /timed out|timeout/i.test(error.message));
+      lastError = isTimeout ? new Error("Gemini request timed out.") : error;
     }
   }
 

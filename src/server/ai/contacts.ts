@@ -96,7 +96,7 @@ export function formatContactLine(contact: OnboardingContact): string {
   return `- ${parts.join(", ")}`;
 }
 
-export function pickPrimaryContact(text: string): ContactKey {
+export function identifyRelevantContact(text: string): ContactKey | null {
   const lower = text.toLowerCase();
   if (/\b(onboarding\s+buddy|buddy)\b/.test(lower)) {
     return "buddy";
@@ -118,7 +118,33 @@ export function pickPrimaryContact(text: string): ContactKey {
   ) {
     return "hr";
   }
-  return "buddy";
+  return null;
+}
+
+export function pickPrimaryContact(text: string): ContactKey {
+  return identifyRelevantContact(text) ?? "buddy";
+}
+
+/**
+ * Formats only the contact(s) relevant to `text`, or returns null when no
+ * specific onboarding contact is identified.
+ */
+export async function formatRelevantContactText(text: string): Promise<string | null> {
+  const key = identifyRelevantContact(text);
+  if (!key) {
+    return null;
+  }
+
+  if (key === "manager") {
+    const managers = await loadManagerContacts();
+    if (managers.length === 0) {
+      return null;
+    }
+    return ["Relevant contact:", ...managers.map(formatContactLine)].join("\n");
+  }
+
+  const contact = getContactByKey(key);
+  return ["Relevant contact (demo placeholder):", formatContactLine(contact)].join("\n");
 }
 
 /**

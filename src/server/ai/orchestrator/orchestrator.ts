@@ -6,8 +6,12 @@ import {
   loadManagerContacts,
   pickPrimaryContact,
 } from "@/server/ai/contacts";
-import { hasActionRequestIntent, routeRequest } from "@/server/ai/orchestrator/routing";
-import { createWorkflowState, type WorkflowState } from "@/server/ai/orchestrator/state";
+import { routeRequest } from "@/server/ai/orchestrator/routing";
+import { createWorkflowState } from "@/server/ai/orchestrator/state";
+import {
+  buildDeterministicSummary,
+  synthesizeFinalResponse,
+} from "@/server/ai/orchestrator/synthesizer";
 import { executeWorkflowDag, type AgentRunner } from "@/server/ai/orchestrator/workflow";
 import type {
   AgentExecutionRecord,
@@ -87,104 +91,6 @@ async function buildOutOfScopeReply(prompt: string): Promise<string> {
   ].join("\n");
 }
 
-function buildHowToProceedLine(state: WorkflowState): string | null {
-  if (state.agentOutputs.TASK) return null;
-  if (!hasActionRequestIntent(state.userMessage)) return null;
-  if (/\b(damaged|lost|delayed|not\s+assigned|not\s+connecting)\b/i.test(state.userMessage)) {
-    return null;
-  }
-
-  const itAccess = state.agentOutputs.IT_ACCESS;
-  const facilities = state.agentOutputs.FACILITIES;
-  const learning = state.agentOutputs.LEARNING;
-
-  if (itAccess && itAccess.sourcesUsed.length > 0 && itAccess.guidance) {
-    const resource = /^laptop$/i.test(itAccess.requestedResource.trim())
-      ? "my laptop"
-      : itAccess.requestedResource.trim();
-    return `To start a request, say "Raise a request for ${resource}" or use the Create a request button.`;
-  }
-
-  if (facilities && facilities.sourcesUsed.length > 0 && facilities.guidance) {
-    return `To start a request, say "Raise a request for ${facilities.topic}" or use the Create a request button.`;
-  }
-
-  if (learning && learning.sourcesUsed.length > 0 && learning.guidance) {
-    return 'To start a request, say "Raise a request for learning support" or use the Create a request button.';
-  }
-
-  return null;
-}
-
-async function buildFinalSummary(
-  state: WorkflowState,
-  hasMixedOutOfScope = false,
-): Promise<string> {
-  const task = state.agentOutputs.TASK;
-  if (task) {
-    const parts = [
-      `Done. I've created request ${task.taskId} (${task.title}), pending your manager's approval. A notification draft is ready and will not be sent until approved.`,
-    ];
-    if (hasMixedOutOfScope) {
-      parts.push("The non-onboarding part of your message is outside what I can help with.");
-    }
-    return parts.join(" ");
-  }
-
-  const parts: string[] = [];
-  const search = state.agentOutputs.SEARCH;
-  const itAccess = state.agentOutputs.IT_ACCESS;
-  const learning = state.agentOutputs.LEARNING;
-  const facilities = state.agentOutputs.FACILITIES;
-
-  const hasDomainAnswer = Boolean(
-    (itAccess && itAccess.sourcesUsed.length > 0 && itAccess.guidance) ||
-      (learning && learning.sourcesUsed.length > 0 && learning.guidance) ||
-      (facilities && facilities.sourcesUsed.length > 0 && facilities.guidance),
-  );
-
-  // Safety net: if SEARCH found no matches and no domain agent had matching records
-  if (!hasDomainAnswer && (!search || !search.hasMatches)) {
-    return [
-      "I don't have details on that yet.",
-      "",
-      await formatContactsText(pickPrimaryContact(state.userMessage)),
-    ].join("\n");
-  }
-
-  if (itAccess && itAccess.sourcesUsed.length > 0 && itAccess.guidance) {
-    parts.push(`IT Access: ${itAccess.guidance}`);
-  }
-  if (learning && learning.sourcesUsed.length > 0 && learning.guidance) {
-    parts.push(`Learning: ${learning.guidance}`);
-  }
-  if (facilities && facilities.sourcesUsed.length > 0 && facilities.guidance) {
-    parts.push(`Facilities: ${facilities.guidance}`);
-  }
-  if (search && search.hasMatches && !hasDomainAnswer) {
-    parts.push(search.groundedSummary);
-  }
-
-  const proceedLine = buildHowToProceedLine(state);
-  if (proceedLine) {
-    parts.push(proceedLine);
-  }
-
-  if (hasMixedOutOfScope) {
-    parts.push("The non-onboarding part of your message is outside what I can help with.");
-  }
-
-  if (parts.length === 0) {
-    return [
-      "I couldn't retrieve those onboarding details right now. Please try again or reach out to one of the contacts below:",
-      "",
-      await formatContactsText(pickPrimaryContact(state.userMessage)),
-    ].join("\n");
-  }
-
-  return parts.join(" ");
-}
-
 /**
  * Main multi-agent orchestrator entry point:
  * 1. Routes the request into relevant agents and a DAG plan.
@@ -245,7 +151,21 @@ export async function orchestrateOnboardingRequest(params: {
 
   await executeWorkflowDag(state, params.customRunners, params.onProgress);
   params.onProgress?.({ type: "summarizing" });
-  state.finalResponse = await buildFinalSummary(state, plan.hasMixedOutOfScope);
+  try {
+    state.finalResponse = await synthesizeFinalResponse(state, {
+      hasMixedOutOfScope: plan.hasMixedOutOfScope,
+    });
+  } catch {
+    try {
+      state.finalResponse = await buildDeterministicSummary(
+        state,
+        plan.hasMixedOutOfScope,
+      );
+    } catch {
+      state.finalResponse =
+        "Your onboarding workflow completed, though I couldn't format the full summary right now.";
+    }
+  }
 
   const executions = plan.steps
     .map((step) => state.executions[step.agent])
