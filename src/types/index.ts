@@ -6,6 +6,12 @@ export type Task = {
   location: string;
   status: string;
   createdAt: string;
+  requester?: {
+    name: string;
+    department: string | null;
+    jobTitle: string | null;
+    location: string | null;
+  };
 };
 
 export type KnowledgeItem = {
@@ -36,9 +42,19 @@ export type TeamMessage = {
   id: string;
   senderUsername: string;
   senderName: string;
-  senderRole: "user" | "manager";
+  senderRole: "user" | "manager" | "agent";
+  recipientUsername: string | null;
+  requestId: string | null;
   text: string;
   createdAt: string;
+};
+
+export type ChatPeer = { username: string; name: string };
+
+export type TrackedEmployee = ChatPeer & {
+  profile: { joinedOn: string; jobTitle: string; department: string; location: string } | null;
+  completedSteps: string[];
+  requests: Task[];
 };
 
 export type SessionUser = {
@@ -97,5 +113,6 @@ export type Section =
   | "AI assistant"
   | "My requests"
   | "Approvals"
+  | "Employee tracking"
   | "Knowledge base"
   | "Chat";

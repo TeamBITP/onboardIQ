@@ -85,7 +85,7 @@ export function buildHumanReadableTitle(context: AgentContext): string {
     for (let i = 0; i < 2; i += 1) {
       cleaned = cleaned
         .replace(
-          /^(?:please\s+|can\s+you\s+|could\s+you\s+|i\s+need\s+|i\s+want(?:\s+to)?\s+|raise\s+(?:a\s+)?(?:ticket|request)\s+for\s+|submit\s+|create\s+|open\s+|request\s+)(?:a\s+|an\s+|the\s+|my\s+)?/i,
+          /^(?:please\s+|can\s+you\s+|could\s+you\s+|i\s+need\s+|i\s+want(?:\s+to)?\s+|raise\s+(?:a\s+)?(?:ticket|request)\s+for\s+|raise\s+|submit\s+|create\s+|open\s+|request\s+)(?:a\s+|an\s+|the\s+|my\s+)?/i,
           "",
         )
         .trim();
@@ -179,7 +179,7 @@ export async function runTaskAgent(
   return {
     agent: "TASK",
     status: "WAITING_FOR_APPROVAL",
-    output: `Created local request ${task.id} (${task.category}) with status ${task.status}. Human approval is required.`,
+    output: `Submitted “${task.title}” for manager review.`,
     data,
   };
 }

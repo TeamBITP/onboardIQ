@@ -47,8 +47,13 @@ model TeamMessage {
   senderRole     String
   text           String
   createdAt      DateTime @default(now())
+  recipientUsername String?
+  requestId      String?  @unique
+  readAt         DateTime?
 
   @@index([createdAt])
+  @@index([recipientUsername, createdAt])
+  @@index([senderUsername, createdAt])
 }
 
 model User {
@@ -62,6 +67,16 @@ model User {
   createdAt    DateTime      @default(now())
   updatedAt    DateTime      @updatedAt
   sessions     AuthSession[]
+  employeeProfile EmployeeProfile?
+}
+
+model EmployeeProfile {
+  username   String   @id
+  employee   User     @relation(fields: [username], references: [username], onDelete: Cascade, onUpdate: Cascade)
+  joinedOn   DateTime @db.Date
+  jobTitle   String
+  department String
+  location   String
 }
 
 model AuthSession {

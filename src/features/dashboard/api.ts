@@ -28,9 +28,9 @@ export interface CreateRequestResponse {
 }
 
 /** Fetches tasks, knowledge items, and recent activity in parallel. */
-export async function fetchDashboardData(): Promise<DashboardData> {
+export async function fetchDashboardData(requestId?: string): Promise<DashboardData> {
   const [taskResponse, knowledgeResponse, activityResponse] = await Promise.all([
-    fetch("/api/tasks"),
+    fetch(requestId ? `/api/tasks?requestId=${encodeURIComponent(requestId)}` : "/api/tasks"),
     fetch("/api/knowledge"),
     fetch("/api/activity"),
   ]);
@@ -79,9 +79,9 @@ export async function updateTaskStatus(taskId: string, status: string): Promise<
     body: JSON.stringify({ status }),
   });
 
-  const data = (await response.json()) as { error?: string };
   if (!response.ok) {
-    throw new Error(data.error ?? "Could not update the request.");
+    const data = await response.json().catch(() => null) as { error?: string } | null;
+    throw new Error(data?.error ?? "Could not update the request.");
   }
 }
 

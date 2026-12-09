@@ -1,3 +1,4 @@
+import { Prisma } from "@prisma/client";
 import { NextRequest, NextResponse } from "next/server";
 import { getSession } from "@/server/auth";
 import { prisma } from "@/server/db";
@@ -50,19 +51,22 @@ export async function PATCH(
     }
 
     const updated = await prisma.onboardingTask.update({
-      where: { id },
+      where: { id, status: task.status },
       data: {
         status: body.status,
         activities: {
           create: {
             action: `Request ${body.status.toLowerCase().replace("_", " ")}`,
-            details: `Status updated by ${session.username} in the local demo. No external Wipro system was contacted.`,
+            details: `Status updated by ${session.name}.`,
           },
         },
       },
     });
     return NextResponse.json(updated);
   } catch (error) {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2025") {
+      return NextResponse.json({ error: "This request changed. Review its latest status." }, { status: 409 });
+    }
     console.error("Failed to update onboarding task:", error);
     return NextResponse.json({ error: "Could not update the request." }, { status: 500 });
   }

@@ -1,4 +1,6 @@
+import { Prisma } from "@prisma/client";
 import { NextRequest, NextResponse } from "next/server";
+import type { Task } from "@/types";
 import { TRACKED_ONBOARDING_REQUESTS } from "@/features/onboarding/checklist";
 import { sendManagerRequestEmail } from "@/server/email";
 import { getSession } from "@/server/auth";
@@ -10,24 +12,52 @@ export async function GET(request: NextRequest) {
   if (!session) return NextResponse.json({ error: "Sign in to view requests." }, { status: 401 });
 
   try {
+    const ownership = session.role === "manager"
+      ? {}
+      : { owner: { in: [session.username, "Onboarding support"] } };
     const tasks = await prisma.onboardingTask.findMany({
-      where:
-        session.role === "manager"
-          ? undefined
-          : { owner: { in: [session.username, "Onboarding support"] } },
+      where: ownership,
       orderBy: { createdAt: "desc" },
       take: 50,
     });
+    const requestId = request.nextUrl.searchParams.get("requestId");
+    if (requestId && !tasks.some(({ id }) => id === requestId)) {
+      const linkedTask = await prisma.onboardingTask.findFirst({ where: { id: requestId, ...ownership } });
+      if (linkedTask) tasks.push(linkedTask);
+    }
     // Keep the latest checklist-related requests linkable after older entries leave the main list.
     for (const preset of Object.values(TRACKED_ONBOARDING_REQUESTS)) {
       if (tasks.some(({ title, category }) => title === preset.title && category === preset.category)) continue;
       const latest = await prisma.onboardingTask.findFirst({
-        where: preset,
+        where: { ...preset, ...ownership },
         orderBy: { createdAt: "desc" },
       });
       if (latest) tasks.push(latest);
     }
-    return NextResponse.json(tasks);
+    if (!tasks.length) return NextResponse.json(tasks);
+
+    const requesters = await prisma.$queryRaw<Array<NonNullable<Task["requester"]> & { taskId: string }>>`
+      SELECT t."id" AS "taskId", u."name", p."department", p."jobTitle", p."location"
+      FROM "OnboardingTask" t
+      LEFT JOIN "TeamMessage" m ON m."requestId" = t."id" AND t."owner" = 'Onboarding support'
+      JOIN "User" u ON u."username" = CASE
+        WHEN t."owner" = 'Onboarding support' THEN m."senderUsername"
+        ELSE t."owner"
+      END
+      LEFT JOIN "EmployeeProfile" p ON p."username" = u."username"
+      WHERE t."id" IN (${Prisma.join(tasks.map(({ id }) => id))})
+        AND (${session.role === "manager"} OR u."username" = ${session.username})
+    `;
+    const requesterByTask = new Map(requesters.map(({ taskId, ...requester }) => [taskId, requester]));
+    return NextResponse.json(tasks.map((task) => ({
+      ...task,
+      requester: requesterByTask.get(task.id) ?? {
+        name: task.owner === "Onboarding support" ? task.owner : "Requester unavailable",
+        department: null,
+        jobTitle: null,
+        location: null,
+      },
+    })));
   } catch (error) {
     console.error("Failed to load onboarding tasks:", error);
     return NextResponse.json({ error: "Could not load tasks." }, { status: 500 });
@@ -38,7 +68,7 @@ export async function POST(request: NextRequest) {
   const session = await getSession(request);
   if (!session) return NextResponse.json({ error: "Sign in to submit a request." }, { status: 401 });
   if (session.role !== "user") {
-    return NextResponse.json({ error: "Only the Utkarsh account can submit requests." }, { status: 403 });
+    return NextResponse.json({ error: "Only employee accounts can submit requests." }, { status: 403 });
   }
 
   let input: Record<string, unknown>;

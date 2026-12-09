@@ -4,7 +4,7 @@ import { ShieldCheck } from "lucide-react";
 export function Footer() {
   return (
     <footer className="footer-note">
-      <ShieldCheck size={14} /> Prototype only. Demo content is not verified Wipro policy or an official service.
+      <ShieldCheck size={14} /> Prototype workspace for onboarding and request tracking.
     </footer>
   );
 }

@@ -1,6 +1,7 @@
 import { PrismaClient } from "@prisma/client";
+import { seedTrackingEmployees } from "./seed-employees";
 
-const prisma = new PrismaClient();
+const prisma = new PrismaClient({ datasourceUrl: process.env.DIRECT_URL || process.env.DATABASE_URL });
 
 async function main() {
   if ((await prisma.knowledgeItem.count()) === 0) {
@@ -40,12 +41,11 @@ async function main() {
     });
   }
 
-  if ((await prisma.onboardingTask.count()) > 0) return;
-
   const now = Date.now();
   const hoursAgo = (hours: number) => new Date(now - hours * 60 * 60 * 1000);
   const demoTasks = [
     {
+      id: "demo-cab-registration",
       title: "Cab registration guidance (demo)",
       description: "Synthetic sample request to confirm cab registration steps for the Kodathi office. No transport is booked.",
       category: "Facilities",
@@ -60,6 +60,7 @@ async function main() {
       ],
     },
     {
+      id: "demo-project-tools",
       title: "Project tools access review (demo)",
       description: "Synthetic sample request to review project-tool access needs. No accounts or permissions are granted.",
       category: "IT & Access",
@@ -74,6 +75,7 @@ async function main() {
       ],
     },
     {
+      id: "demo-learning-checklist",
       title: "Learning checklist review (demo)",
       description: "Synthetic sample request to confirm which approved onboarding courses apply before project work begins.",
       category: "Learning",
@@ -93,6 +95,7 @@ async function main() {
       ],
     },
     {
+      id: "demo-office-orientation",
       title: "Office orientation information (demo)",
       description: "Synthetic sample request to verify entry and orientation details with an authorized onboarding contact.",
       category: "Facilities",
@@ -118,18 +121,138 @@ async function main() {
     },
   ];
 
-  for (const task of demoTasks) {
-    await prisma.onboardingTask.create({
-      data: {
-        title: task.title,
-        description: task.description,
-        category: task.category,
-        status: task.status,
-        location: "Bengaluru · Kodathi (demo)",
-        createdAt: task.createdAt,
-        activities: { create: task.activities },
-      },
-    });
+  const [employee, manager] = await Promise.all([
+    prisma.user.findFirst({ where: { username: "utkarsh", role: "user", isActive: true } }),
+    prisma.user.findFirst({
+      where: { role: "manager", isActive: true },
+      orderBy: [{ createdAt: "asc" }, { username: "asc" }],
+    }),
+  ]);
+
+  const demoConversations = [
+    {
+      username: "onboardiq-demo-meera",
+      name: "Meera Rao (Demo)",
+      hoursAgo: 10,
+      messages: [
+        "Hi! I’ve finished my laptop setup. Where should I submit my first timesheet?",
+        "Open First timesheet in Onboarding and follow the checklist there.",
+        "Found it, thank you! I’ll submit it after my orientation session.",
+      ],
+    },
+    {
+      username: "onboardiq-demo-arjun",
+      name: "Arjun Desai (Demo)",
+      hoursAgo: 5,
+      messages: [
+        "Hi! I picked up my ID card this morning. Can we review my project access next?",
+        "Yes. Please add the tools you need to your access request so I can review them together.",
+        "Will do. I’ll also add a short description of what I need each tool for.",
+      ],
+    },
+  ];
+
+  await prisma.$transaction(async (tx) => {
+    for (const { activities, ...task } of demoTasks) {
+      const existing = await tx.onboardingTask.findFirst({
+        where: { title: task.title, description: task.description, owner: "Onboarding support" },
+        orderBy: { createdAt: "asc" },
+      });
+      const saved = existing ?? await tx.onboardingTask.upsert({
+        where: { id: task.id },
+        update: {},
+        create: { ...task, location: "Bengaluru · Kodathi (demo)", activities: { create: activities } },
+      });
+
+      if (!employee || !manager || task.status !== "PENDING_APPROVAL") continue;
+      await tx.teamMessage.upsert({
+        where: { requestId: saved.id },
+        update: {},
+        create: {
+          id: `${task.id}-dm`,
+          senderUsername: employee.username,
+          senderName: "OnboardIQ agent",
+          senderRole: "agent",
+          recipientUsername: manager.username,
+          requestId: saved.id,
+          readAt: saved.status === "PENDING_APPROVAL" ? null : saved.updatedAt,
+          text: `Hi ${manager.name}, please review my request for ${task.title}.`,
+          createdAt: saved.createdAt,
+        },
+      });
+    }
+
+    if (employee && manager) {
+      await tx.teamMessage.createMany({
+        skipDuplicates: true,
+        data: [
+          {
+            id: "demo-chat-welcome",
+            senderUsername: manager.username,
+            senderName: manager.name,
+            senderRole: "manager",
+            recipientUsername: employee.username,
+            text: "Welcome aboard! (Demo) Send me a message here if you need help with your first-week checklist.",
+            createdAt: hoursAgo(30),
+          },
+          {
+            id: "demo-chat-employee-reply",
+            senderUsername: employee.username,
+            senderName: employee.name,
+            senderRole: "user",
+            recipientUsername: manager.username,
+            text: "Thanks! (Demo) I’ll send over my cab registration and project access requests for review.",
+            createdAt: hoursAgo(29),
+          },
+          {
+            id: "demo-chat-manager-reply",
+            senderUsername: manager.username,
+            senderName: manager.name,
+            senderRole: "manager",
+            recipientUsername: employee.username,
+            text: "Thanks for the heads-up. (Demo) I’ll review both requests in Approvals.",
+            createdAt: hoursAgo(1),
+          },
+        ],
+      });
+    }
+
+    if (manager) {
+      for (const demo of demoConversations) {
+        const contact = await tx.user.upsert({
+          where: { username: demo.username },
+          update: {},
+          create: {
+            username: demo.username,
+            name: demo.name,
+            role: "user",
+            passwordHash: "disabled",
+          },
+          select: { username: true, name: true },
+        });
+
+        await tx.teamMessage.createMany({
+          skipDuplicates: true,
+          data: demo.messages.map((message, index) => {
+            const fromManager = index === 1;
+            const sender = fromManager ? manager : contact;
+            return {
+              id: `demo-chat-${demo.username}-${index}`,
+              senderUsername: sender.username,
+              senderName: sender.name,
+              senderRole: fromManager ? "manager" : "user",
+              recipientUsername: fromManager ? contact.username : manager.username,
+              text: message,
+              createdAt: hoursAgo(demo.hoursAgo - index / 6),
+            };
+          }),
+        });
+      }
+    }
+  }, { timeout: 30_000 });
+  await seedTrackingEmployees(prisma, manager);
+  if (!employee || !manager) {
+    console.log("Demo requests are ready. Run db:seed-users, then rerun db:seed to add the demo chat.");
   }
 }
 

@@ -1,9 +1,7 @@
 "use client";
 
-import { useEffect } from "react";
-import { ArrowRight, Check, ClipboardList } from "lucide-react";
-import { StatusBadge } from "@/components/ui/StatusBadge";
-import { shortDate } from "@/lib/utils";
+import { ArrowRight, ClipboardList } from "lucide-react";
+import { RequestRow } from "./RequestRow";
 import type { RequestFilter, Task } from "@/types";
 
 export interface RequestsProps {
@@ -12,10 +10,11 @@ export interface RequestsProps {
   loading: boolean;
   canCreateRequest: boolean;
   canCompleteRequests: boolean;
+  canDecideRequests: boolean;
   onFilterChange: (filter: RequestFilter) => void;
   selectedRequestId?: string;
   onCreate: () => void;
-  onUpdate: (task: Task, status: string) => void;
+  onUpdate: (task: Task, status: string) => Promise<void>;
 }
 
 /** Employee request tracker listing submitted onboarding requests. */
@@ -25,18 +24,12 @@ export function Requests({
   loading,
   canCreateRequest,
   canCompleteRequests,
+  canDecideRequests,
   onFilterChange,
   selectedRequestId,
   onCreate,
   onUpdate,
 }: RequestsProps) {
-  useEffect(() => {
-    if (!selectedRequestId || loading) return;
-    const entry = document.getElementById(`request-${selectedRequestId}`);
-    entry?.focus({ preventScroll: true });
-    entry?.scrollIntoView({ block: "nearest" });
-  }, [loading, selectedRequestId]);
-
   const pendingTasks = tasks.filter((task) => task.status === "PENDING_APPROVAL");
   const visibleTasks = filter === "pending" ? pendingTasks : tasks;
 
@@ -44,9 +37,8 @@ export function Requests({
     <div className="page-section">
       <div className="page-heading">
         <div>
-          <div className="eyebrow">LOCAL REQUEST TRACKER</div>
           <h1>My requests</h1>
-          <p>Track onboarding support requests from submission to completion.</p>
+          <p>{canDecideRequests ? "Review onboarding requests and track their decisions." : "Track your onboarding requests from submission to completion."}</p>
         </div>
         {canCreateRequest && (
           <button type="button" className="primary-button" onClick={onCreate}>
@@ -78,7 +70,7 @@ export function Requests({
 
       <div className="request-list panel">
         {loading ? (
-          <div className="empty-state">Loading local requests…</div>
+          <div className="empty-state">Loading requests…</div>
         ) : visibleTasks.length === 0 ? (
           filter === "pending" ? (
             <div className="empty-state">
@@ -111,34 +103,7 @@ export function Requests({
           )
         ) : (
           visibleTasks.map((task) => (
-            <article className="request-row" key={task.id} id={`request-${task.id}`} tabIndex={-1}>
-              <div className="request-icon">
-                <ClipboardList size={18} />
-              </div>
-              <div className="request-info">
-                <div className="request-title-row">
-                  <h3>{task.title}</h3>
-                  <StatusBadge status={task.status} />
-                </div>
-                <p>{task.description}</p>
-                <div className="request-meta">
-                  <span>{task.category}</span>
-                  <span>·</span>
-                  <span>{task.location}</span>
-                  <span>·</span>
-                  <span>Submitted {shortDate(task.createdAt)}</span>
-                </div>
-              </div>
-              {canCompleteRequests && task.status === "APPROVED" && (
-                <button
-                  type="button"
-                  className="small-action"
-                  onClick={() => onUpdate(task, "COMPLETED")}
-                >
-                  Mark complete <Check size={14} />
-                </button>
-              )}
-            </article>
+            <RequestRow key={task.id} task={task} selected={task.id === selectedRequestId} canDecide={canDecideRequests} canComplete={canCompleteRequests} onUpdate={onUpdate} />
           ))
         )}
       </div>
