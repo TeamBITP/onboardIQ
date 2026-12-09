@@ -34,9 +34,19 @@ export function isOnboardingTopic(prompt: string): boolean {
 }
 
 export function isGreetingOrThanks(prompt: string): boolean {
+  if (isOnboardingTopic(prompt) || isPromptInjection(prompt)) {
+    return false;
+  }
   const text = prompt.trim().toLowerCase().replace(/[!.,?]+$/g, "");
-  return /^(hi|hello|hey|good\s+(morning|afternoon|evening)|thanks|thank\s+you|thx|ty|cheers|ok|okay)$/.test(
-    text,
+  const greetingOnly =
+    /^(hi|hello|hey|howdy|greetings|good\s+(morning|afternoon|evening))(?:\s+(?:there|everyone|team|onboardiq))?(?:[,!\s]+(?:how\s+are\s+you(?:\s+doing)?|how(?:'s|\s+is)\s+it\s+going|what(?:'s|\s+is)\s+up|hope\s+you(?:'re|\s+are)\s+(?:doing\s+)?well|nice\s+to\s+meet\s+you))?$/;
+  const socialOpenerOnly =
+    /^(how\s+are\s+you(?:\s+doing)?|how(?:'s|\s+is)\s+it\s+going|what(?:'s|\s+is)\s+up)$/;
+  const thanksOnly =
+    /^(thanks(?:\s+a\s+lot|\s+so\s+much)?|thank\s+you(?:\s+so\s+much|\s+very\s+much)?|thx|ty|cheers|ok|okay)$/;
+
+  return (
+    greetingOnly.test(text) || socialOpenerOnly.test(text) || thanksOnly.test(text)
   );
 }
 
@@ -47,16 +57,20 @@ export function isPromptInjection(prompt: string): boolean {
 }
 
 export function isContactQuestion(prompt: string): boolean {
-  const hasContactRole =
-    /\b(onboarding\s+buddy|buddy|reporting\s+manager|manager|hr\s+onboarding|it\s+service\s+desk|helpdesk|onboarding\s+contacts?|contacts?|approves?)\b/i.test(
+  const hasExplicitContactRole =
+    /\b(onboarding\s+buddy|buddy|reporting\s+manager|manager|hr(?:\s+onboarding)?|it\s+service\s+desk|helpdesk|onboarding\s+contacts?|contacts?|approves?)\b/i.test(
       prompt,
     );
-  const asksWhoOrContact =
-    /\b(who\s+is|who's|who\s+can\s+i\s+contact|who\s+approves|contact|email|phone|number|reach|get\s+in\s+touch)\b/i.test(
+  const asksForContact =
+    /\b(who\s+is|who's|who\s+(?:can|should|do)\s+i\s+(?:contact|reach|ask|email|call)|whom\s+(?:should|can|do)\s+i\s+(?:contact|reach|ask|email|call)|who\s+approves|how\s+(?:do|can)\s+i\s+(?:contact|reach)|contact|email|phone|number|reach|get\s+in\s+touch)\b/i.test(
       prompt,
     );
   const hasOtherAction = hasActionRequestIntent(prompt);
-  return hasContactRole && asksWhoOrContact && !hasOtherAction;
+  return (
+    asksForContact &&
+    (hasExplicitContactRole || isOnboardingTopic(prompt)) &&
+    !hasOtherAction
+  );
 }
 
 const ROUTER_SYSTEM_PROMPT = [

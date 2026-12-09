@@ -5,15 +5,19 @@ import {
   type AgentContext,
   type AgentResult,
   type ItAccessAgentOutput,
+  type KnowledgeRecord,
+  type ToolCallRecord,
 } from "@/server/ai/schemas/agent.schema";
-import { generateAgentText } from "@/server/ai/tools/gemini";
-import { searchKnowledgeBase } from "@/server/ai/tools/knowledge-search";
+import { createAgentTools } from "@/server/ai/tools/agent-tools";
+import { runAgentWithTools, type GenerateContentFn } from "@/server/ai/tools/gemini";
 
 const IT_SERVICE_DESK_CONTACT = formatContactLine(getContactByKey("it")).replace(/^- /, "");
 
 const IT_ACCESS_SYSTEM_PROMPT = [
   "You are the OnboardIQ IT_ACCESS Agent.",
-  "Answer the employee's IT, laptop, or access question using ONLY the supplied IT & Access knowledge records.",
+  "Answer the employee's IT, laptop, or access question using ONLY IT & Access knowledge records and contacts.",
+  "If upstreamKnowledgeRecords already contains relevant IT & Access records, reuse them without repeating search_knowledge. Otherwise call search_knowledge(query, 'IT & Access').",
+  "You may call get_contact('it') if IT Service Desk contact details are needed.",
   "For laptop pickup/setup, provide ONLY the documented steps from the records (Tower S1, ground floor, Laptop Walk-in Center, confirm assignment/time with IT Service Desk, collect, sign in, check network).",
   `For laptop problems (delayed/unassigned, network/Wi-Fi/VPN failure, damaged, or lost), do NOT invent troubleshooting steps and do NOT say "There is no documented procedure"; just tell the user to contact the IT Service Desk: ${IT_SERVICE_DESK_CONTACT} (demo).`,
   "Never claim that access, accounts, permissions, or laptops have been granted or issued.",
@@ -27,24 +31,60 @@ function isLaptopOnlyQuery(prompt: string): boolean {
   return hasLaptop && !hasSoftwareApp;
 }
 
+function collectItRecords(
+  upstream: KnowledgeRecord[],
+  toolCalls: ToolCallRecord[],
+): KnowledgeRecord[] {
+  const seen = new Set(upstream.map((r) => r.id));
+  const merged = [...upstream];
+  for (const call of toolCalls) {
+    if (call.name !== "search_knowledge" || call.status !== "COMPLETED") continue;
+    const raw = call.result?.records;
+    if (!Array.isArray(raw)) continue;
+    for (const item of raw) {
+      if (
+        typeof item === "object" &&
+        item !== null &&
+        "id" in item &&
+        (item as KnowledgeRecord).category === "IT & Access" &&
+        !seen.has((item as KnowledgeRecord).id)
+      ) {
+        seen.add((item as KnowledgeRecord).id);
+        merged.push(item as KnowledgeRecord);
+      }
+    }
+  }
+  return merged;
+}
+
 /**
- * IT_ACCESS Agent: consumes IT & Access records from SEARCH or retrieves them directly.
+ * IT_ACCESS Agent: uses Gemini function calling (`search_knowledge`, `get_contact`)
+ * while reusing upstream SEARCH records when available.
  */
 export async function runItAccessAgent(
   context: AgentContext,
+  generateContentFn?: GenerateContentFn,
 ): Promise<AgentResult<"IT_ACCESS">> {
   const upstreamItRecords = (context.upstreamOutputs.SEARCH?.records ?? []).filter(
     (record) => record.category === "IT & Access",
   );
-  const records =
-    upstreamItRecords.length > 0
-      ? upstreamItRecords
-      : await searchKnowledgeBase({
-          query: `${context.userMessage} application access laptop`,
-          strictCategory: "IT & Access",
-          limit: 3,
-        });
+  const { search_knowledge, get_contact } = createAgentTools();
 
+  const toolResult = await runAgentWithTools({
+    systemInstruction: IT_ACCESS_SYSTEM_PROMPT,
+    input: JSON.stringify({
+      userMessage: context.userMessage,
+      requester: context.user.name,
+      upstreamKnowledgeRecords: upstreamItRecords,
+    }),
+    context,
+    tools: { search_knowledge, get_contact },
+    temperature: 0.1,
+    maxOutputTokens: 500,
+    generateContentFn,
+  });
+
+  const records = collectItRecords(upstreamItRecords, toolResult.toolCalls);
   if (records.length === 0) {
     return {
       agent: "IT_ACCESS",
@@ -58,22 +98,11 @@ export async function runItAccessAgent(
         guidance: "",
         sourcesUsed: [],
       },
+      toolCalls: toolResult.toolCalls,
     };
   }
 
-  const raw = await generateAgentText({
-    systemInstruction: IT_ACCESS_SYSTEM_PROMPT,
-    input: JSON.stringify({
-      userMessage: context.userMessage,
-      requester: context.user.name,
-      itServiceDeskContact: `${IT_SERVICE_DESK_CONTACT} (demo)`,
-      knowledgeRecords: records,
-    }),
-    temperature: 0.1,
-    maxOutputTokens: 500,
-  });
-
-  const validated = validateItAccessModelOutput(parseJsonObjectFromModel(raw));
+  const validated = validateItAccessModelOutput(parseJsonObjectFromModel(toolResult.text));
   if (!validated) {
     throw new Error("IT_ACCESS agent received malformed model output.");
   }
@@ -100,5 +129,6 @@ export async function runItAccessAgent(
       ? `${validated.guidance} (Approval required; no access granted.)`
       : validated.guidance,
     data,
+    toolCalls: toolResult.toolCalls,
   };
 }

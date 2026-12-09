@@ -72,12 +72,21 @@ export type AgentStep = {
   output: string[];
 };
 
+export type ToolCallSummary = {
+  name: string;
+  arguments: Record<string, unknown>;
+  status: "COMPLETED" | "FAILED" | "REJECTED";
+  result?: Record<string, unknown>;
+  error?: string;
+};
+
 export type AgentExecution = {
   agent: string;
   status: "PENDING" | "RUNNING" | "COMPLETED" | "WAITING_FOR_APPROVAL" | "FAILED" | "SKIPPED";
   output: string;
   error?: string;
   data?: Record<string, unknown>;
+  toolCalls?: ToolCallSummary[];
 };
 
 export type OrchestrationResult = {

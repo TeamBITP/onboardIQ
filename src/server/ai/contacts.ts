@@ -45,11 +45,15 @@ export function getContactByKey(key: Exclude<ContactKey, "manager">): Onboarding
   return contact;
 }
 
+export type ManagerLookupResult =
+  | { ok: true; managers: OnboardingContact[] }
+  | { ok: false; error: string };
+
 /**
  * Read-only helper that loads active manager accounts (name and email, no phone)
- * from the Prisma User table. Returns [] if none exist.
+ * from the Prisma User table, distinguishing lookup failure from empty results.
  */
-export async function loadManagerContacts(): Promise<OnboardingContact[]> {
+export async function loadManagerContactsWithStatus(): Promise<ManagerLookupResult> {
   try {
     const managers = await prisma.user.findMany({
       where: { role: "manager", isActive: true },
@@ -57,16 +61,31 @@ export async function loadManagerContacts(): Promise<OnboardingContact[]> {
       orderBy: { createdAt: "asc" },
     });
 
-    return managers.map((manager) => ({
-      key: "manager",
-      role: "Reporting manager",
-      name: manager.name,
-      email: manager.email ?? "",
-      isDemo: false,
-    }));
+    return {
+      ok: true,
+      managers: managers.map((manager) => ({
+        key: "manager",
+        role: "Reporting manager",
+        name: manager.name,
+        email: manager.email ?? "",
+        isDemo: false,
+      })),
+    };
   } catch {
-    return [];
+    return {
+      ok: false,
+      error: "Unable to load manager contacts from the database.",
+    };
   }
+}
+
+/**
+ * Read-only helper that loads active manager accounts (name and email, no phone)
+ * from the Prisma User table. Returns [] if none exist or on lookup error.
+ */
+export async function loadManagerContacts(): Promise<OnboardingContact[]> {
+  const result = await loadManagerContactsWithStatus();
+  return result.ok ? result.managers : [];
 }
 
 export function formatContactLine(contact: OnboardingContact): string {

@@ -111,6 +111,23 @@ export interface AgentResult<T extends AgentName = AgentName> {
   status: "COMPLETED" | "WAITING_FOR_APPROVAL" | "SKIPPED";
   output: string;
   data: AgentOutputDataMap[T];
+  toolCalls?: ToolCallRecord[];
+}
+
+export interface ToolCallRecord {
+  name: string;
+  arguments: Record<string, unknown>;
+  status: "COMPLETED" | "FAILED" | "REJECTED";
+  result?: Record<string, unknown>;
+  error?: string;
+}
+
+export interface WorkflowCreatedTask {
+  taskId: string;
+  title: string;
+  category: string;
+  status: string;
+  createdBy: string;
 }
 
 export interface AgentStep {
@@ -129,6 +146,7 @@ export interface AgentExecutionRecord {
   startedAt?: string;
   finishedAt?: string;
   data?: Record<string, unknown>;
+  toolCalls?: ToolCallRecord[];
 }
 
 export interface AgentContext {
@@ -137,6 +155,11 @@ export interface AgentContext {
   user: SessionUser;
   intent: Intent;
   upstreamOutputs: Partial<{ [K in AgentName]: AgentOutputDataMap[K] }>;
+  createdTask?: WorkflowCreatedTask | null;
+  onTaskCreated?: (task: WorkflowCreatedTask) => void;
+  runOnceCreateTask?: (
+    createFn: () => Promise<WorkflowCreatedTask>,
+  ) => Promise<{ task: WorkflowCreatedTask; created: boolean }>;
 }
 
 export function isAgentName(value: unknown): value is AgentName {

@@ -6,7 +6,7 @@ import {
   loadManagerContacts,
   pickPrimaryContact,
 } from "@/server/ai/contacts";
-import { routeRequest } from "@/server/ai/orchestrator/routing";
+import { hasActionRequestIntent, routeRequest } from "@/server/ai/orchestrator/routing";
 import { createWorkflowState, type WorkflowState } from "@/server/ai/orchestrator/state";
 import { executeWorkflowDag, type AgentRunner } from "@/server/ai/orchestrator/workflow";
 import type {
@@ -40,15 +40,21 @@ function buildGreetingReply(prompt: string): string {
   return "Hi! I'm OnboardIQ. Ask me about onboarding, laptops, IT access, learning, or Bengaluru office facilities.";
 }
 
-function hasSpecificContactRole(prompt: string): boolean {
-  return /\b(onboarding\s+buddy|buddy|reporting\s+manager|manager|approves?|hr\s+onboarding|hr|it\s+service\s+desk|helpdesk)\b/i.test(
-    prompt,
-  );
+function isGeneralContactListRequest(prompt: string): boolean {
+  const asksAllContacts =
+    /\b(all\s+contacts|onboarding\s+contacts|contact\s+list|who\s+can\s+i\s+contact)\b/i.test(
+      prompt,
+    );
+  const hasSpecificRoleOrTopic =
+    /\b(onboarding\s+buddy|buddy|reporting\s+manager|manager|approves?|hr(?:\s+onboarding)?|it\s+service\s+desk|helpdesk|laptop|notebook|wifi|vpn|github|jira|access|payroll|benefits|id\s+card|badge)\b/i.test(
+      prompt,
+    );
+  return asksAllContacts && !hasSpecificRoleOrTopic;
 }
 
 async function buildContactLookupReply(prompt: string): Promise<string> {
   const key = pickPrimaryContact(prompt);
-  if (!hasSpecificContactRole(prompt)) {
+  if (isGeneralContactListRequest(prompt)) {
     return formatContactsText(key);
   }
   if (key === "manager") {
@@ -64,10 +70,12 @@ async function buildContactLookupReply(prompt: string): Promise<string> {
     return `Your requests are approved by ${formatted}.`;
   }
   const contact = getContactByKey(key);
-  const details = contact.name
-    ? `${contact.name} (${contact.email}${contact.phone ? `, ${contact.phone}` : ""})`
-    : `${contact.email}${contact.phone ? `, ${contact.phone}` : ""}`;
-  return `Your demo ${contact.role.toLowerCase()} is ${details}.`;
+  const lines = [
+    contact.name ? `${contact.role}: ${contact.name}` : contact.role,
+    contact.email,
+    ...(contact.phone ? [contact.phone] : []),
+  ];
+  return lines.join("\n");
 }
 
 async function buildOutOfScopeReply(prompt: string): Promise<string> {
@@ -81,6 +89,7 @@ async function buildOutOfScopeReply(prompt: string): Promise<string> {
 
 function buildHowToProceedLine(state: WorkflowState): string | null {
   if (state.agentOutputs.TASK) return null;
+  if (!hasActionRequestIntent(state.userMessage)) return null;
   if (/\b(damaged|lost|delayed|not\s+assigned|not\s+connecting)\b/i.test(state.userMessage)) {
     return null;
   }
@@ -156,27 +165,6 @@ async function buildFinalSummary(
     parts.push(search.groundedSummary);
   }
 
-  const failedAgents = Object.values(state.executions)
-    .filter((exec): exec is AgentExecutionRecord => exec?.status === "FAILED")
-    .map((exec) => `${exec.agent}${exec.error ? ` (${exec.error})` : ""}`);
-
-  if (failedAgents.length > 0) {
-    parts.push(`Failed agent(s): ${failedAgents.join(", ")}.`);
-  }
-
-  const skippedDomainAgents = Object.values(state.executions)
-    .filter(
-      (exec): exec is AgentExecutionRecord =>
-        exec?.status === "SKIPPED" &&
-        !exec.output.includes("No matching") &&
-        !exec.output.includes("skipped."),
-    )
-    .map((exec) => exec.agent);
-
-  if (skippedDomainAgents.length > 0) {
-    parts.push(`Skipped agent(s): ${skippedDomainAgents.join(", ")}.`);
-  }
-
   const proceedLine = buildHowToProceedLine(state);
   if (proceedLine) {
     parts.push(proceedLine);
@@ -188,7 +176,7 @@ async function buildFinalSummary(
 
   if (parts.length === 0) {
     return [
-      "I don't have details on that yet.",
+      "I couldn't retrieve those onboarding details right now. Please try again or reach out to one of the contacts below:",
       "",
       await formatContactsText(pickPrimaryContact(state.userMessage)),
     ].join("\n");

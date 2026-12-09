@@ -6,6 +6,8 @@ import type {
   AgentOutputDataMap,
   AgentStep,
   Intent,
+  ToolCallRecord,
+  WorkflowCreatedTask,
   WorkflowStatus,
 } from "@/server/ai/schemas/agent.schema";
 
@@ -24,6 +26,9 @@ export interface WorkflowState {
   agentInputs: Partial<Record<AgentName, Record<string, unknown>>>;
   agentOutputs: Partial<{ [K in AgentName]: AgentOutputDataMap[K] }>;
   executions: Partial<Record<AgentName, AgentExecutionRecord>>;
+  toolCalls: ToolCallRecord[];
+  createdTask: WorkflowCreatedTask | null;
+  pendingTaskPromise: Promise<WorkflowCreatedTask> | null;
   errors: WorkflowError[];
   requiresApproval: boolean;
   status: WorkflowStatus;
@@ -58,6 +63,9 @@ export function createWorkflowState(params: {
     agentInputs: {},
     agentOutputs: {},
     executions,
+    toolCalls: [],
+    createdTask: null,
+    pendingTaskPromise: null,
     errors: [],
     requiresApproval: params.requiresApproval,
     status: "COMPLETED",
@@ -87,5 +95,31 @@ export function buildAgentContext(state: WorkflowState, step: AgentStep): AgentC
     user: state.user,
     intent: state.intent,
     upstreamOutputs,
+    createdTask: state.createdTask,
+    onTaskCreated: (task) => {
+      if (!state.createdTask) {
+        state.createdTask = task;
+      }
+    },
+    runOnceCreateTask: async (createFn) => {
+      if (state.createdTask) {
+        return { task: state.createdTask, created: false };
+      }
+      if (state.pendingTaskPromise) {
+        const task = await state.pendingTaskPromise;
+        return { task, created: false };
+      }
+      const promise = createFn();
+      state.pendingTaskPromise = promise;
+      try {
+        const task = await promise;
+        state.createdTask = task;
+        return { task, created: true };
+      } finally {
+        if (state.pendingTaskPromise === promise) {
+          state.pendingTaskPromise = null;
+        }
+      }
+    },
   };
 }

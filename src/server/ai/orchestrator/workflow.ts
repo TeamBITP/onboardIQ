@@ -115,6 +115,9 @@ export async function executeWorkflowDag(
           const context = buildAgentContext(state, step);
           const result = await activeRunners[step.agent](context);
           (state.agentOutputs as Record<string, unknown>)[step.agent] = result.data;
+          if (result.toolCalls && result.toolCalls.length > 0) {
+            state.toolCalls.push(...result.toolCalls);
+          }
           record({
             agent: step.agent,
             status: result.status,
@@ -122,6 +125,7 @@ export async function executeWorkflowDag(
             startedAt,
             finishedAt: new Date().toISOString(),
             data: result.data as unknown as Record<string, unknown>,
+            ...(result.toolCalls ? { toolCalls: result.toolCalls } : {}),
           });
         } catch (error) {
           const message =
