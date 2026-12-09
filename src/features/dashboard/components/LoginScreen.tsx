@@ -34,7 +34,7 @@ export function LoginScreen({ username, password, error, busy, onUsernameChange,
         {error && <div className="auth-error" role="alert">{error}</div>}
 
         <label>
-          Username
+          Email
           <input
             name="username"
             autoComplete="username"

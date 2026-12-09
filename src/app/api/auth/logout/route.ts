@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { revokeSession, SESSION_COOKIE_NAME, sessionCookieOptions } from "@/lib/auth";
+import { revokeSession, SESSION_COOKIE_NAME, sessionCookieOptions } from "@/server/auth";
 
 export async function POST(request: NextRequest) {
   await revokeSession(request);

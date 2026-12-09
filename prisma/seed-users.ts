@@ -1,5 +1,5 @@
 import { PrismaClient } from "@prisma/client";
-import { hashPassword } from "../lib/auth";
+import { hashPassword } from "../src/server/auth";
 
 const prisma = new PrismaClient();
 

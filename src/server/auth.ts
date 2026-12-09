@@ -1,7 +1,7 @@
 import { createHash, randomBytes, scrypt as scryptCallback, timingSafeEqual } from "node:crypto";
 import { promisify } from "node:util";
 import type { NextRequest } from "next/server";
-import { prisma } from "@/lib/prisma";
+import { prisma } from "@/server/db";
 
 export const SESSION_COOKIE_NAME = "onboardiq_session";
 const SESSION_DURATION_SECONDS = 60 * 60 * 8;

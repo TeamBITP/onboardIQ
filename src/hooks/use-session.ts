@@ -60,7 +60,7 @@ export function useAuth(): UseAuthResult {
       const response = await fetch("/api/auth/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ username: loginUsername, password: loginPassword }),
+        body: JSON.stringify({ email: loginUsername, password: loginPassword }),
       });
       const data = (await response.json()) as { user?: SessionUser; error?: string };
       if (!response.ok || !data.user) {
