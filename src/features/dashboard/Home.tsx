@@ -53,13 +53,14 @@ export function Home() {
     authLoading,
     authBusy,
     authError,
-    loginUsername,
+    loginEmail,
     loginPassword,
     setUser,
     setAuthError,
-    setLoginUsername,
+    setLoginEmail,
     setLoginPassword,
     signIn,
+    signUp,
     signOut,
   } = useAuth();
 
@@ -143,6 +144,12 @@ export function Home() {
     }
   }
 
+  async function handleSignUp(event: React.FormEvent<HTMLFormElement>, name: string, email: string, password: string) {
+    event.preventDefault();
+    const ok = await signUp(name, email, password);
+    if (ok) navigate("Overview");
+  }
+
   async function handleSignOut() {
     try {
       await signOut();
@@ -177,13 +184,14 @@ export function Home() {
   if (!user) {
     return (
       <LoginScreen
-        username={loginUsername}
+        email={loginEmail}
         password={loginPassword}
         error={authError}
         busy={authBusy}
-        onUsernameChange={setLoginUsername}
+        onEmailChange={setLoginEmail}
         onPasswordChange={setLoginPassword}
-        onSubmit={(event) => void handleSignIn(event)}
+        onSignIn={(event) => void handleSignIn(event)}
+        onSignUp={(event, name, email, password) => void handleSignUp(event, name, email, password)}
       />
     );
   }
