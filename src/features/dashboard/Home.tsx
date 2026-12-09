@@ -208,7 +208,7 @@ export function Home() {
         }
       />
 
-      <section className="main-area">
+      <section className="main-area ml-64 max-[1000px]:ml-[215px] max-[720px]:ml-[58px]">
         <Topbar
           key={user.username}
           user={user}

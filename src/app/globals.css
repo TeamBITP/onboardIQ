@@ -1,4 +1,27 @@
 @import url("https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap");
+@import "tailwindcss";
+
+@theme {
+  --color-background: #f8f8fb;
+  --color-foreground: #20233a;
+  --color-card: #ffffff;
+  --color-card-foreground: #20233a;
+  --color-primary: #6d5bd0;
+  --color-primary-foreground: #ffffff;
+  --color-secondary: #f1efff;
+  --color-secondary-foreground: #5543b6;
+  --color-muted: #f4f3f9;
+  --color-muted-foreground: #85889c;
+  --color-accent: #f1efff;
+  --color-accent-foreground: #5543b6;
+  --color-border: #ececf2;
+  --color-input: #dedaf3;
+  --color-ring: #bfb5ff;
+  --color-destructive: #b4233b;
+  --color-destructive-foreground: #ffffff;
+  --font-sans: "DM Sans", "Segoe UI", sans-serif;
+  --font-heading: Manrope, "Segoe UI", sans-serif;
+}
 
 :root {
   --ink: #20233a;
@@ -28,16 +51,6 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
   outline-offset: 2px;
 }
 .app-shell { display: flex; min-height: 100vh; }
-.sidebar {
-  width: 248px;
-  flex: 0 0 248px;
-  min-height: 100vh;
-  background: #fff;
-  border-right: 1px solid #ededf2;
-  display: flex;
-  flex-direction: column;
-  padding: 23px 15px 16px;
-}
 .brand {
   display: flex;
   align-items: center;
@@ -412,14 +425,11 @@ h1, h2, h3 { font-family: Manrope, "Segoe UI", sans-serif; }
 
 @media (min-width: 1400px) { .content { padding-top: 44px; } }
 @media (max-width: 1000px) {
-  .sidebar { width: 215px; flex-basis: 215px; }
   .content { padding-right: 25px; padding-left: 25px; }
   .stats-grid { grid-template-columns: repeat(2, 1fr); }
 }
 @media (max-width: 720px) {
-  .sidebar { width: 58px; flex-basis: 58px; padding: 18px 8px 12px; align-items: center; }
   .brand { padding: 0; }
-  .brand > span:not(.brand-mark), .workspace-label, .location-switcher, .nav-section-label, .nav-item span, .sidebar-bottom { display: none; }
   .main-nav { width: 100%; margin-top: 30px; }
   .nav-item { width: 42px; height: 42px; justify-content: center; padding: 0; margin: 0 auto; }
   .nav-count { position: absolute; transform: translate(13px, -13px); min-width: 15px; height: 15px; padding: 0 3px; font-size: 8px; }
@@ -467,12 +477,6 @@ h1, h2, h3 { font-family: Manrope, "Segoe UI", sans-serif; }
 }
 
 body { font-size: 14px; }
-.sidebar {
-  background: linear-gradient(180deg, #10213c 0%, #142d50 100%);
-  border-right: 0;
-  color: #e7eef9;
-  padding-top: 25px;
-}
 .brand { color: #fff; }
 .brand-mark {
   background: linear-gradient(145deg, #19b6a4, #1685d8);
@@ -687,7 +691,6 @@ body { font-size: 14px; }
 .modal-location { color: #64748b; font-size: 10px; }
 
 @media (max-width: 720px) {
-  .sidebar { background: #10213c; }
   .nav-item.active { box-shadow: inset 0 -3px #72e0ce; }
   .content { padding-top: 25px; }
   .dashboard-grid > .panel { padding: 16px; }
