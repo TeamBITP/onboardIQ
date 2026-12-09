@@ -1,5 +1,7 @@
-import { formatContactsText, pickPrimaryContact } from "@/server/ai/contacts";
+import { formatRelevantContactText } from "@/server/ai/contacts";
 import {
+  collectVerificationStatuses,
+  computeVerificationStatus,
   parseJsonObjectFromModel,
   validateSearchModelOutput,
   type AgentContext,
@@ -69,17 +71,21 @@ export async function runSearchAgent(
   const records = extractRecordsFromToolCalls(toolResult.toolCalls);
 
   if (records.length === 0) {
-    const fallbackSummary = [
-      "No matching records were found in the local knowledge base.",
-      "",
-      await formatContactsText(pickPrimaryContact(context.userMessage)),
-    ].join("\n");
+    const contactText = await formatRelevantContactText(context.userMessage);
+    const fallbackSummary = contactText
+      ? [
+          "No matching records were found in the local knowledge base.",
+          "",
+          contactText,
+        ].join("\n")
+      : "No matching records were found in the local knowledge base, and I don't have details on that yet.";
 
     const data: SearchAgentOutput = {
       query: context.userMessage,
       records: [],
       groundedSummary: fallbackSummary,
       hasMatches: false,
+      verificationStatus: "unknown",
     };
     return {
       agent: "SEARCH",
@@ -90,22 +96,29 @@ export async function runSearchAgent(
     };
   }
 
-  const validated = validateSearchModelOutput(parseJsonObjectFromModel(toolResult.text));
-  if (!validated) {
-    throw new Error("SEARCH agent received malformed model output.");
-  }
+  const validated = validateSearchModelOutput(
+    parseJsonObjectFromModel(toolResult.text),
+    records,
+  );
+  const groundedSummary = validated
+    ? validated.groundedSummary
+    : records.map((r) => `${r.title}: ${r.body}`).join(" ");
+  const verificationStatus = computeVerificationStatus(records);
+  const verificationStatuses = collectVerificationStatuses(records);
 
   const data: SearchAgentOutput = {
     query: context.userMessage,
     records,
-    groundedSummary: validated.groundedSummary,
+    groundedSummary,
     hasMatches: true,
+    verificationStatus,
+    verificationStatuses,
   };
 
   return {
     agent: "SEARCH",
     status: "COMPLETED",
-    output: `Found ${records.length} local record(s): ${validated.groundedSummary}`,
+    output: `Found ${records.length} local record(s): ${groundedSummary}`,
     data,
     toolCalls: toolResult.toolCalls,
   };

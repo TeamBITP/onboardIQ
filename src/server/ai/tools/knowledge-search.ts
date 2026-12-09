@@ -1,5 +1,8 @@
 import { formatContactLine, getContactByKey } from "@/server/ai/contacts";
-import type { KnowledgeRecord } from "@/server/ai/schemas/agent.schema";
+import {
+  getRecordVerificationStatus,
+  type KnowledgeRecord,
+} from "@/server/ai/schemas/agent.schema";
 import { prisma } from "@/server/db";
 
 export interface KnowledgeSearchOptions {
@@ -23,6 +26,7 @@ const CODE_DEFINED_RECORDS: readonly KnowledgeRecord[] = [
     location: "Bengaluru · Tower S1 (demo)",
     body: `Pick up your laptop from Tower S1, ground floor, Laptop Walk-in Center. Steps: confirm laptop assignment and pickup time with the IT Service Desk (${IT_SERVICE_DESK_LINE}), collect the device, sign in, and check that it connects to the work network. (Demo placeholder)`,
     isDemo: true,
+    verificationStatus: "demo",
   },
   {
     id: "demo-laptop-issues",
@@ -31,6 +35,7 @@ const CODE_DEFINED_RECORDS: readonly KnowledgeRecord[] = [
     location: "Bengaluru · Tower S1 (demo)",
     body: `For laptops that are delayed, not assigned, not connecting to the work network, damaged or lost, contact the IT Service Desk: ${IT_SERVICE_DESK_LINE}. (Demo placeholder)`,
     isDemo: true,
+    verificationStatus: "demo",
   },
 ];
 
@@ -117,6 +122,57 @@ function tokenize(text: string): Set<string> {
 }
 
 /**
+ * Returns the unified onboarding knowledge directory (Prisma KnowledgeItem rows
+ * excluding the outdated contacts placeholder, merged and deduplicated with
+ * code-defined demo records).
+ */
+export async function listKnowledgeDirectory(): Promise<KnowledgeRecord[]> {
+  const dbItems = await prisma.knowledgeItem.findMany({
+    orderBy: [{ category: "asc" }, { title: "asc" }],
+  });
+
+  const byIdentity = new Map<string, KnowledgeRecord>();
+  const seenIds = new Set<string>();
+
+  for (const item of dbItems) {
+    if (item.title === "Where to get onboarding help") continue;
+    const key = `${item.category.trim().toLowerCase()}::${item.title.trim().toLowerCase()}`;
+    if (byIdentity.has(key) || seenIds.has(item.id)) continue;
+    seenIds.add(item.id);
+    byIdentity.set(key, {
+      id: item.id,
+      title: item.title,
+      category: item.category,
+      location: item.location,
+      body: item.body,
+      isDemo: item.isDemo,
+      verificationStatus: getRecordVerificationStatus({ isDemo: item.isDemo }),
+    });
+  }
+
+  for (const codeRecord of CODE_DEFINED_RECORDS) {
+    const key = `${codeRecord.category.trim().toLowerCase()}::${codeRecord.title.trim().toLowerCase()}`;
+    const existing = byIdentity.get(key);
+    if (!existing) {
+      if (!seenIds.has(codeRecord.id)) {
+        seenIds.add(codeRecord.id);
+        byIdentity.set(key, codeRecord);
+      }
+      continue;
+    }
+
+    // Preserve the richer record if a DB entry overlaps with a code-defined record
+    if (codeRecord.body.trim().length > existing.body.trim().length) {
+      byIdentity.set(key, codeRecord);
+    }
+  }
+
+  return Array.from(byIdentity.values()).sort(
+    (a, b) => a.category.localeCompare(b.category) || a.title.localeCompare(b.title),
+  );
+}
+
+/**
  * Searches the onboarding KnowledgeItem table merged with code-defined demo records
  * using stopword-filtered, synonym-expanded, word-boundary weighted matching.
  */
@@ -126,20 +182,7 @@ export async function searchKnowledgeBase({
   strictCategory,
   limit = 3,
 }: KnowledgeSearchOptions): Promise<KnowledgeRecord[]> {
-  const dbItems = await prisma.knowledgeItem.findMany();
-  const allItems: KnowledgeRecord[] = [
-    ...dbItems
-      .filter((item) => item.title !== "Where to get onboarding help")
-      .map((item) => ({
-        id: item.id,
-        title: item.title,
-        category: item.category,
-        location: item.location,
-        body: item.body,
-        isDemo: item.isDemo,
-      })),
-    ...CODE_DEFINED_RECORDS,
-  ];
+  const allItems = await listKnowledgeDirectory();
 
   const items = strictCategory
     ? allItems.filter((item) => item.category === strictCategory)

@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { GoogleGenAI } from "@google/genai";
 import { getSession } from "@/server/auth";
-import { formatContactsText, pickPrimaryContact } from "@/server/ai/contacts";
+import { formatRelevantContactText } from "@/server/ai/contacts";
 import { searchKnowledgeBase } from "@/server/ai/tools/knowledge-search";
 
 export async function POST(request: NextRequest) {
@@ -46,13 +46,16 @@ export async function POST(request: NextRequest) {
   }
 
   if (results.length === 0) {
+    const contactText = await formatRelevantContactText(query);
     return NextResponse.json({
       results,
-      answer: [
-        "I could not find a verified answer in the local directory.",
-        "",
-        await formatContactsText(pickPrimaryContact(query)),
-      ].join("\n"),
+      answer: contactText
+        ? [
+            "I could not find a verified answer in the local directory.",
+            "",
+            contactText,
+          ].join("\n")
+        : "I could not find a verified answer in the local directory, and I don't have details on that yet.",
     });
   }
 

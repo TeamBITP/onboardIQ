@@ -1,4 +1,7 @@
+import { getContactByKey } from "@/server/ai/contacts";
 import {
+  collectVerificationStatuses,
+  computeVerificationStatus,
   parseJsonObjectFromModel,
   validateFacilitiesModelOutput,
   type AgentContext,
@@ -93,25 +96,38 @@ export async function runFacilitiesAgent(
     };
   }
 
+  const buddyContact = getContactByKey("buddy");
   const validated = validateFacilitiesModelOutput(
     parseJsonObjectFromModel(toolResult.text),
+    facilitiesRecords,
+    [buddyContact.email],
+    buddyContact.phone ? [buddyContact.phone] : [],
   );
-  if (!validated) {
-    throw new Error("FACILITIES agent received malformed model output.");
-  }
+  const verificationStatus = computeVerificationStatus(facilitiesRecords);
+  const verificationStatuses = collectVerificationStatuses(facilitiesRecords);
+  const guidance = validated
+    ? validated.guidance
+    : facilitiesRecords.map((record) => record.body).join(" ");
+  const verifiedVsDemoNote = validated
+    ? validated.verifiedVsDemoNote
+    : verificationStatuses.includes("demo")
+      ? "Demo placeholder information, not official company policy."
+      : "Source verification status is unknown.";
 
   const data: FacilitiesAgentOutput = {
-    topic: validated.topic,
-    guidance: validated.guidance,
-    requiresActionRequest: validated.requiresActionRequest,
-    verifiedVsDemoNote: validated.verifiedVsDemoNote,
+    topic: validated?.topic ?? facilitiesRecords[0].title,
+    guidance,
+    requiresActionRequest: validated?.requiresActionRequest ?? false,
+    verifiedVsDemoNote,
     sourcesUsed: facilitiesRecords.map((record) => record.title),
+    verificationStatus,
+    verificationStatuses,
   };
 
   return {
     agent: "FACILITIES",
     status: "COMPLETED",
-    output: `${validated.guidance} (${validated.verifiedVsDemoNote})`,
+    output: `${guidance} (${verifiedVsDemoNote})`,
     data,
     toolCalls: toolResult.toolCalls,
   };

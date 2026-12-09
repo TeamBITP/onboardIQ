@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSession } from "@/server/auth";
-import { prisma } from "@/server/db";
+import { listKnowledgeDirectory } from "@/server/ai/tools/knowledge-search";
 
 export async function GET(request: NextRequest) {
   if (!(await getSession(request))) {
@@ -8,9 +8,7 @@ export async function GET(request: NextRequest) {
   }
 
   try {
-    const items = await prisma.knowledgeItem.findMany({
-      orderBy: [{ category: "asc" }, { title: "asc" }],
-    });
+    const items = await listKnowledgeDirectory();
     return NextResponse.json(items);
   } catch (error) {
     console.error("Failed to load local knowledge items:", error);

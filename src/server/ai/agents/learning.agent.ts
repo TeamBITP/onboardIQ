@@ -1,4 +1,7 @@
+import { getContactByKey } from "@/server/ai/contacts";
 import {
+  collectVerificationStatuses,
+  computeVerificationStatus,
   parseJsonObjectFromModel,
   validateLearningModelOutput,
   type AgentContext,
@@ -61,14 +64,18 @@ export async function runLearningAgent(
   // Reuse valid upstream SEARCH Learning records deterministically without an extra Gemini call
   if (upstreamLearningRecords.length > 0) {
     const primary = upstreamLearningRecords[0];
+    const verificationStatus = computeVerificationStatus(upstreamLearningRecords);
+    const verificationStatuses = collectVerificationStatuses(upstreamLearningRecords);
     const data: LearningAgentOutput = {
-      recommendedCourses: upstreamLearningRecords.map((record) => record.title),
+      recommendedCourses: [],
       checklist: [
         "Confirm mandatory courses, due dates, and project-specific learning with your manager or Learning coordinator.",
       ],
       guidance: primary.body,
       sourcesUsed: upstreamLearningRecords.map((record) => record.title),
-      isDemoOnly: upstreamLearningRecords.every((record) => record.isDemo),
+      isDemoOnly: verificationStatuses.includes("demo"),
+      verificationStatus,
+      verificationStatuses,
     };
 
     return {
@@ -115,25 +122,39 @@ export async function runLearningAgent(
     };
   }
 
+  const hrContact = getContactByKey("hr");
+  const buddyContact = getContactByKey("buddy");
   const validated = validateLearningModelOutput(
     parseJsonObjectFromModel(toolResult.text),
+    learningRecords,
+    [hrContact.email, buddyContact.email],
+    [hrContact.phone, buddyContact.phone].filter((p): p is string => Boolean(p)),
   );
-  if (!validated) {
-    throw new Error("LEARNING agent received malformed model output.");
-  }
+  const verificationStatus = computeVerificationStatus(learningRecords);
+  const verificationStatuses = collectVerificationStatuses(learningRecords);
+  const guidance = validated
+    ? validated.guidance
+    : learningRecords.map((record) => record.body).join(" ");
+  const checklist = validated
+    ? validated.checklist
+    : [
+        "Confirm mandatory courses, due dates, and project-specific learning with your manager or Learning coordinator.",
+      ];
 
   const data: LearningAgentOutput = {
-    recommendedCourses: validated.recommendedCourses,
-    checklist: validated.checklist,
-    guidance: validated.guidance,
+    recommendedCourses: validated ? validated.recommendedCourses : [],
+    checklist,
+    guidance,
     sourcesUsed: learningRecords.map((record) => record.title),
-    isDemoOnly: learningRecords.every((record) => record.isDemo),
+    isDemoOnly: verificationStatuses.includes("demo"),
+    verificationStatus,
+    verificationStatuses,
   };
 
   return {
     agent: "LEARNING",
     status: "COMPLETED",
-    output: validated.guidance,
+    output: guidance,
     data,
     toolCalls: toolResult.toolCalls,
   };

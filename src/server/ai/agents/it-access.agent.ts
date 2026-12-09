@@ -1,5 +1,7 @@
-import { formatContactLine, getContactByKey } from "@/server/ai/contacts";
+import { getContactByKey } from "@/server/ai/contacts";
 import {
+  collectVerificationStatuses,
+  computeVerificationStatus,
   parseJsonObjectFromModel,
   validateItAccessModelOutput,
   type AgentContext,
@@ -11,15 +13,15 @@ import {
 import { createAgentTools } from "@/server/ai/tools/agent-tools";
 import { runAgentWithTools, type GenerateContentFn } from "@/server/ai/tools/gemini";
 
-const IT_SERVICE_DESK_CONTACT = formatContactLine(getContactByKey("it")).replace(/^- /, "");
+const IT_SERVICE_DESK_CONTACT = getContactByKey("it");
 
 const IT_ACCESS_SYSTEM_PROMPT = [
   "You are the OnboardIQ IT_ACCESS Agent.",
   "Answer the employee's IT, laptop, or access question using ONLY IT & Access knowledge records and contacts.",
   "If upstreamKnowledgeRecords already contains relevant IT & Access records, reuse them without repeating search_knowledge. Otherwise call search_knowledge(query, 'IT & Access').",
   "You may call get_contact('it') if IT Service Desk contact details are needed.",
-  "For laptop pickup/setup, provide ONLY the documented steps from the records (Tower S1, ground floor, Laptop Walk-in Center, confirm assignment/time with IT Service Desk, collect, sign in, check network).",
-  `For laptop problems (delayed/unassigned, network/Wi-Fi/VPN failure, damaged, or lost), do NOT invent troubleshooting steps and do NOT say "There is no documented procedure"; just tell the user to contact the IT Service Desk: ${IT_SERVICE_DESK_CONTACT} (demo).`,
+  "Do not invent locations, steps, prerequisites, or contacts not present in retrieved records or get_contact('it').",
+  "If no documented self-service procedure exists in the records for a laptop issue, direct the user to the IT Service Desk contact from get_contact('it') without saying 'There is no documented procedure'.",
   "Never claim that access, accounts, permissions, or laptops have been granted or issued.",
   "Return JSON only in this exact shape:",
   '{"requestedResource":"string","prerequisites":["string"],"guidance":"string"}',
@@ -102,32 +104,42 @@ export async function runItAccessAgent(
     };
   }
 
-  const validated = validateItAccessModelOutput(parseJsonObjectFromModel(toolResult.text));
-  if (!validated) {
-    throw new Error("IT_ACCESS agent received malformed model output.");
-  }
+  const validated = validateItAccessModelOutput(
+    parseJsonObjectFromModel(toolResult.text),
+    records,
+    [IT_SERVICE_DESK_CONTACT.email],
+    IT_SERVICE_DESK_CONTACT.phone ? [IT_SERVICE_DESK_CONTACT.phone] : [],
+  );
+  const guidance = validated
+    ? validated.guidance
+    : records.map((record) => record.body).join(" ");
+  const prerequisites = validated ? validated.prerequisites : [];
 
   const isRealAccessRequest =
     context.intent === "REQUEST_ACCESS" || context.intent === "SUBMIT_REQUEST";
   const requestedResource = isLaptopOnlyQuery(context.userMessage)
     ? "Laptop"
-    : validated.requestedResource;
+    : validated?.requestedResource ?? "Access";
+  const verificationStatus = computeVerificationStatus(records);
+  const verificationStatuses = collectVerificationStatuses(records);
 
   const data: ItAccessAgentOutput = {
     requestedResource,
-    prerequisites: validated.prerequisites,
+    prerequisites,
     approvalRequired: isRealAccessRequest,
     recommendedCategory: "IT & Access",
-    guidance: validated.guidance,
+    guidance,
     sourcesUsed: records.map((record) => record.title),
+    verificationStatus,
+    verificationStatuses,
   };
 
   return {
     agent: "IT_ACCESS",
     status: "COMPLETED",
     output: isRealAccessRequest
-      ? `${validated.guidance} (Approval required; no access granted.)`
-      : validated.guidance,
+      ? `${guidance} (Approval required; no access granted.)`
+      : guidance,
     data,
     toolCalls: toolResult.toolCalls,
   };

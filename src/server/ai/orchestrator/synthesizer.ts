@@ -1,12 +1,18 @@
 import { formatRelevantContactText } from "@/server/ai/contacts";
 import type { WorkflowState } from "@/server/ai/orchestrator/state";
-import type { AgentName, WorkflowStatus } from "@/server/ai/schemas/agent.schema";
+import {
+  collectVerificationStatuses,
+  type AgentName,
+  type SourceVerificationStatus,
+  type WorkflowStatus,
+} from "@/server/ai/schemas/agent.schema";
 import { generateAgentText, type GeminiTextOptions } from "@/server/ai/tools/gemini";
 
 export interface RetrievedTopicInfo {
   topic: "IT & access" | "learning" | "facilities" | "general onboarding";
   summary: string;
   details?: string[];
+  verificationStatuses: SourceVerificationStatus[];
 }
 
 export interface SynthesisInput {
@@ -38,7 +44,7 @@ const SYNTHESIZER_SYSTEM_PROMPT = [
   "You are the OnboardIQ response writer.",
   "Write ONE concise, natural, helpful answer to the employee's question using ONLY the supplied JSON facts.",
   "Rules:",
-  "1. Never invent policies, steps, links, course names, or contact details not present in the JSON.",
+  "1. Never invent policies, steps, links, course names, or contact details not present in the JSON. If any item's verificationStatuses includes 'demo', clearly note it is demo placeholder information; never describe 'unknown' or 'unverified' items as verified.",
   "2. Never mention internal agent names, tool names, or technical error messages.",
   "3. If unavailableTopics is non-empty, briefly mention in plain language that those details could not be retrieved right now (do not claim skipped items failed).",
   "4. If hasTaskCreated is true, do NOT write a request-creation confirmation or claim anything was approved or emailed; the system appends the exact task confirmation separately.",
@@ -102,30 +108,60 @@ function collectRetrievedInformation(state: WorkflowState): RetrievedTopicInfo[]
   const facilities = state.agentOutputs.FACILITIES;
 
   if (itAccess && itAccess.sourcesUsed.length > 0 && itAccess.guidance) {
+    const statuses =
+      itAccess.verificationStatuses ??
+      (itAccess.verificationStatus
+        ? [itAccess.verificationStatus]
+        : collectVerificationStatuses(
+            (search?.records ?? []).filter((r) => r.category === "IT & Access"),
+          ));
     info.push({
       topic: "IT & access",
       summary: itAccess.guidance,
       ...(itAccess.prerequisites.length > 0 ? { details: itAccess.prerequisites } : {}),
+      verificationStatuses: statuses,
     });
   }
   if (learning && learning.sourcesUsed.length > 0 && learning.guidance) {
+    const statuses =
+      learning.verificationStatuses ??
+      (learning.verificationStatus
+        ? [learning.verificationStatus]
+        : learning.isDemoOnly
+          ? ["demo"]
+          : ["unknown"]);
     info.push({
       topic: "learning",
       summary: learning.guidance,
       ...(learning.checklist.length > 0 ? { details: learning.checklist } : {}),
+      verificationStatuses: statuses,
     });
   }
   if (facilities && facilities.sourcesUsed.length > 0 && facilities.guidance) {
+    const statuses =
+      facilities.verificationStatuses ??
+      (facilities.verificationStatus
+        ? [facilities.verificationStatus]
+        : collectVerificationStatuses(
+            (search?.records ?? []).filter((r) => r.category === "Facilities"),
+          ));
     info.push({
       topic: "facilities",
       summary: facilities.guidance,
+      verificationStatuses: statuses,
     });
   }
 
   if (info.length === 0 && search && search.hasMatches && search.groundedSummary) {
+    const statuses =
+      search.verificationStatuses ??
+      (search.verificationStatus
+        ? [search.verificationStatus]
+        : collectVerificationStatuses(search.records));
     info.push({
       topic: "general onboarding",
       summary: search.groundedSummary,
+      verificationStatuses: statuses,
     });
   }
 
@@ -219,6 +255,7 @@ export async function buildDeterministicSummary(
   }
 
   const parts: string[] = [];
+  const includedItems: RetrievedTopicInfo[] = [];
 
   for (const item of retrieved) {
     // When a task was created for IT_ACCESS/FACILITIES, omit redundant guidance for that same domain
@@ -229,7 +266,24 @@ export async function buildDeterministicSummary(
     ) {
       continue;
     }
+    includedItems.push(item);
     parts.push(item.summary);
+  }
+
+  const allIncludedStatuses = new Set(
+    includedItems.flatMap((item) => item.verificationStatuses),
+  );
+  if (
+    allIncludedStatuses.has("demo") &&
+    !parts.some((p) => /\bdemo\b/i.test(p))
+  ) {
+    parts.push("Note: This guidance is based on demo placeholder records, not official company policy.");
+  }
+  if (
+    allIncludedStatuses.has("unknown") &&
+    !parts.some((p) => /\bverification status is unknown|not officially verified\b/i.test(p))
+  ) {
+    parts.push("Note: Some source records have an unknown verification status and should not be treated as officially verified.");
   }
 
   if (taskConfirmation) {
@@ -249,7 +303,11 @@ export async function buildDeterministicSummary(
   return parts.join(" ");
 }
 
-function isValidSynthesizedInfo(text: string, hasTaskCreated: boolean): boolean {
+function isValidSynthesizedInfo(
+  text: string,
+  hasTaskCreated: boolean,
+  hasNonVerifiedSources = false,
+): boolean {
   const clean = text.trim();
   if (!clean) return false;
 
@@ -258,6 +316,14 @@ function isValidSynthesizedInfo(text: string, hasTaskCreated: boolean): boolean 
     /\b(has been approved|already approved|access(?: has been)? granted|laptop(?: has been)? (?:issued|assigned)|email(?: was| has been)? sent)\b/i.test(
       clean,
     )
+  ) {
+    return false;
+  }
+
+  // Reject claiming demo/unknown/unverified sources are official or verified
+  if (
+    hasNonVerifiedSources &&
+    /\b(officially verified|verified official|is official company policy)\b/i.test(clean)
   ) {
     return false;
   }
@@ -347,11 +413,24 @@ export async function synthesizeFinalResponse(
       timeoutMs: options.timeoutMs ?? 10_000,
     });
 
-    if (!isValidSynthesizedInfo(synthesizedInfo, input.hasTaskCreated)) {
+    const hasNonVerifiedSources = synthesisPayload.retrievedInformation.length > 0;
+    if (!isValidSynthesizedInfo(synthesizedInfo, input.hasTaskCreated, hasNonVerifiedSources)) {
       return buildDeterministicSummary(state, hasMixedOutOfScope);
     }
 
     const parts = [synthesizedInfo.trim()];
+    const allSynthesizedStatuses = new Set(
+      synthesisPayload.retrievedInformation.flatMap((item) => item.verificationStatuses),
+    );
+    if (allSynthesizedStatuses.has("demo") && !/\bdemo\b/i.test(synthesizedInfo)) {
+      parts.push("Note: This guidance is based on demo placeholder records, not official company policy.");
+    }
+    if (
+      allSynthesizedStatuses.has("unknown") &&
+      !/\bverification status is unknown|not officially verified\b/i.test(synthesizedInfo)
+    ) {
+      parts.push("Note: Some source records have an unknown verification status and should not be treated as officially verified.");
+    }
     if (taskConfirmation) {
       parts.push(taskConfirmation);
     }
