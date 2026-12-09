@@ -21,7 +21,9 @@ export function Sidebar({
   onLocationNotice,
 }: SidebarProps) {
   const visibleNavItems = NAV_ITEMS.filter(
-    ({ label }) => label !== "Approvals" || user.role === "manager",
+    ({ label }) =>
+      ((label !== "Approvals" && label !== "Employee tracking") || user.role === "manager") &&
+      (label !== "Onboarding" || user.role === "user"),
   );
 
   return (
@@ -49,7 +51,7 @@ export function Sidebar({
         </span>
         <span className="location-copy">
           <strong>Wipro · Bengaluru</strong>
-          <small>Kodathi office · demo</small>
+          <small>Kodathi office</small>
         </span>
         <ChevronDown size={15} className="muted-icon" />
       </button>
@@ -78,7 +80,7 @@ export function Sidebar({
           <ShieldCheck size={17} />
           <div>
             <strong>Private by design</strong>
-            <span>Demo data · local database</span>
+            <span>Workspace data</span>
           </div>
         </div>
         <div className="profile">

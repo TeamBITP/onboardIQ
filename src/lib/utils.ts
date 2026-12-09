@@ -5,3 +5,7 @@ export function statusLabel(status: string): string {
 export function shortDate(value: string): string {
   return new Intl.DateTimeFormat("en-IN", { day: "2-digit", month: "short" }).format(new Date(value));
 }
+
+export function requestDisplayText(value: string): string {
+  return value.replace(/\s*\(demo\)|\s*·\s*demo\b|\bdemo\s+/gi, "").trim();
+}

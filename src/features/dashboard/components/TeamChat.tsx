@@ -1,98 +1,149 @@
-import { MessageCircle, Search, Send } from "lucide-react";
-import { useMemo, useRef, useState } from "react";
-import type { SessionUser, TeamMessage } from "@/types";
+import { Bot, LockKeyhole, MessageCircle, Search, Send } from "lucide-react";
+import { Fragment, useEffect, useRef, useState, type FormEvent } from "react";
+import type { ChatPeer, SessionUser, TeamMessage } from "@/types";
 
-export interface TeamChatProps {
-  messages: TeamMessage[];
-  currentUser: SessionUser;
-  draft: string;
-  loading: boolean;
-  sending: boolean;
-  error: string;
-  onDraftChange: (value: string) => void;
-  onSend: (event: React.FormEvent<HTMLFormElement>) => void;
+const dayFormat = new Intl.DateTimeFormat("en-IN", { dateStyle: "medium" });
+const timeFormat = new Intl.DateTimeFormat("en-IN", { hour: "numeric", minute: "2-digit" });
+
+function initials(name: string) {
+  return name.trim().split(/\s+/).slice(0, 2).map((part) => part[0]).join("").toUpperCase();
 }
 
-export function TeamChat({
-  messages,
-  currentUser,
-  draft,
-  loading,
-  sending,
-  error,
-  onDraftChange,
-  onSend,
-}: TeamChatProps) {
-  const composerRef = useRef<HTMLInputElement>(null);
+export function TeamChat({ peers, messages, currentUser, error, loading, initialRecipient, initialDraft, onSent, onOpenRequest }: {
+  peers: ChatPeer[];
+  messages: TeamMessage[];
+  currentUser: SessionUser;
+  error?: string;
+  loading: boolean;
+  initialRecipient?: string;
+  initialDraft?: string;
+  onSent: () => void;
+  onOpenRequest: (requestId: string) => void;
+}) {
+  const [recipient, setRecipient] = useState(initialRecipient ?? "");
   const [search, setSearch] = useState("");
-  const [roleFilter, setRoleFilter] = useState<"all" | "user" | "manager">("all");
+  const [draft, setDraft] = useState(initialDraft ?? "");
+  const [sending, setSending] = useState(false);
+  const [sendError, setSendError] = useState("");
+  const feed = useRef<HTMLDivElement>(null);
+  const latestByPeer = new Map<string, TeamMessage>();
+  for (const message of messages) {
+    const username = message.senderUsername === currentUser.username
+      ? message.recipientUsername
+      : message.senderUsername;
+    if (username) latestByPeer.set(username, message);
+  }
+  const conversations = peers.map((contact) => ({ contact, latest: latestByPeer.get(contact.username) }))
+    .sort((a, b) => (b.latest?.createdAt ?? "").localeCompare(a.latest?.createdAt ?? ""));
+  const peer = recipient ? peers.find(({ username }) => username === recipient) : conversations[0]?.contact;
+  const searchTerm = search.trim().toLocaleLowerCase();
+  const visibleConversations = conversations.filter(({ contact }) =>
+    contact.name.toLocaleLowerCase().includes(searchTerm),
+  );
+  const conversation = messages.filter((message) =>
+    message.senderUsername === currentUser.username
+      ? message.recipientUsername === peer?.username
+      : message.senderUsername === peer?.username,
+  );
+  const latestId = conversation.at(-1)?.id;
 
-  const filteredMessages = useMemo(() => {
-    const term = search.trim().toLowerCase();
-    return messages.filter((message) => {
-      const matchesRole = roleFilter === "all" || message.senderRole === roleFilter;
-      const matchesSearch = !term || `${message.senderName} ${message.text}`.toLowerCase().includes(term);
-      return matchesRole && matchesSearch;
-    });
-  }, [messages, roleFilter, search]);
+  useEffect(() => {
+    if (!recipient && peer) setRecipient(peer.username);
+  }, [peer, recipient]);
+
+  useEffect(() => {
+    const element = feed.current;
+    if (element) element.scrollTop = element.scrollHeight;
+  }, [latestId, peer?.username]);
+
+  async function send(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!peer || sending || !draft.trim()) return;
+    setSending(true);
+    setSendError("");
+    try {
+      const response = await fetch("/api/chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ recipient: peer.username, text: draft }),
+      });
+      if (!response.ok) throw new Error();
+      setDraft("");
+      onSent();
+    } catch {
+      setSendError("Could not send your message. Try again.");
+    } finally {
+      setSending(false);
+    }
+  }
 
   return (
-    <section className="team-chat panel" aria-label="Employee and manager group chat">
-      <aside className="team-chat-sidebar">
-        <button className="team-new-message" type="button" onClick={() => composerRef.current?.focus()}>
-          <MessageCircle size={16} /> New message
-        </button>
-        <div className="team-chat-sidebar-section">
-          <span>PEOPLE</span>
-          <button className={`team-chat-person ${roleFilter === "user" ? "selected" : ""}`} onClick={() => setRoleFilter(roleFilter === "user" ? "all" : "user")}>
-            <span className="team-person-avatar employee">U</span><span><strong>Utkarsh</strong><small>Employee</small></span>
-          </button>
-          <button className={`team-chat-person ${roleFilter === "manager" ? "selected" : ""}`} onClick={() => setRoleFilter(roleFilter === "manager" ? "all" : "manager")}>
-            <span className="team-person-avatar manager">M</span><span><strong>Manager</strong><small>Manager</small></span>
-          </button>
-        </div>
+    <section className="panel dm-chat" aria-label="Chat">
+      <aside className="dm-conversations" aria-label="Conversations">
+        <h2>Chat</h2>
+        <label className="dm-search">
+          <Search size={17} aria-hidden="true" />
+          <input type="search" aria-label="Search conversations" placeholder="Search conversations" value={search} onChange={(event) => setSearch(event.target.value)} />
+        </label>
+        <ul className="dm-contact-list">
+          {visibleConversations.map(({ contact, latest }) => (
+            <li key={contact.username}><button type="button" className="dm-contact" aria-current={contact.username === peer?.username ? "true" : undefined} disabled={sending} onClick={() => {
+              if (contact.username === peer?.username) return;
+              setRecipient(contact.username);
+              setDraft("");
+              setSendError("");
+            }}>
+              <span className="dm-avatar" aria-hidden="true">{initials(contact.name)}</span>
+              <span className="dm-contact-copy">
+                <strong>{contact.name}</strong>
+                <span>{latest ? latest.text : "No messages yet"}</span>
+              </span>
+              {latest && <time dateTime={latest.createdAt}>{dayFormat.format(new Date(latest.createdAt))}</time>}
+            </button></li>
+          ))}
+        </ul>
+        {!visibleConversations.length && <p className="dm-list-empty">{loading ? "Loading conversations…" : searchTerm ? "No conversations match your search." : "No conversations available."}</p>}
       </aside>
-
-      <div className="team-chat-main">
-        <header className="team-chat-main-header">
-          <div className="team-chat-title"><h2><span className="team-chat-hash">#</span> Onboarding team</h2><p>Shared conversation · Saved in the local database</p></div>
-          <label className="team-chat-search"><Search size={15} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search messages" aria-label="Search chat messages" /></label>
+      <div className="dm-thread">
+        <header className="dm-header">
+          <span className="dm-avatar" aria-hidden="true">{peer ? initials(peer.name) : <MessageCircle size={20} />}</span>
+          <div><h3>{peer?.name ?? "Direct messages"}</h3>{peer && <p>{currentUser.role === "manager" ? "Employee" : "Onboarding manager"}</p>}</div>
         </header>
-        <div className="team-chat-tabs" role="group" aria-label="Filter messages">
-          {(["all", "user", "manager"] as const).map((filter) => (
-            <button type="button" className={roleFilter === filter ? "active" : ""} key={filter} onClick={() => setRoleFilter(filter)}>
-              {filter === "all" ? "All" : filter === "user" ? "Employee" : "Manager"}
-            </button>
-          ))}
-          <span>{filteredMessages.length} {filteredMessages.length === 1 ? "message" : "messages"}</span>
+        <p className="dm-disclaimer"><LockKeyhole size={15} aria-hidden="true" /> Private to chat participants. Approval requests are sent automatically and labeled “Sent by the agent.”</p>
+        <div className="dm-feed" ref={feed} role="log" aria-label="Conversation">
+          {!conversation.length && <p className="dm-empty">{loading ? "Loading messages…" : peer ? "No messages yet." : "No chat contact is available."}</p>}
+          {conversation.map((message, index) => {
+            const { requestId } = message;
+            const date = new Date(message.createdAt);
+            const day = dayFormat.format(date);
+            const previous = conversation[index - 1];
+            const startsDay = !previous || day !== dayFormat.format(new Date(previous.createdAt));
+            return (
+              <Fragment key={message.id}>
+                {startsDay && <time className="dm-date" dateTime={message.createdAt}>{day}</time>}
+                <article className={`dm-message ${message.senderUsername === currentUser.username ? "dm-own" : ""}`}>
+                  <div className="dm-meta">
+                    <strong>{message.senderRole === "agent" ? "OnboardIQ agent" : message.senderUsername === currentUser.username ? "You" : message.senderName}</strong>
+                    <time dateTime={message.createdAt}>{timeFormat.format(date)}</time>
+                  </div>
+                  <div className="dm-bubble">
+                    {message.senderRole === "agent" && <span className="dm-agent"><Bot size={14} aria-hidden="true" /> Sent by the agent</span>}
+                    <p>{message.text}</p>
+                    {requestId && (
+                      <button type="button" onClick={() => onOpenRequest(requestId)}>
+                        {currentUser.role === "manager" ? "Open approvals" : "View approval status"}
+                      </button>
+                    )}
+                  </div>
+                </article>
+              </Fragment>
+            );
+          })}
         </div>
-        <div className="team-chat-feed" aria-live="polite">
-          {loading ? <p className="team-chat-placeholder">Loading team messages…</p> : filteredMessages.length === 0 ? (
-            <p className="team-chat-placeholder">{messages.length === 0 ? "No messages yet. Start the conversation with the other account." : "No messages match this filter."}</p>
-          ) : filteredMessages.map((message) => (
-            <article className="team-message" key={message.id}>
-              <span className={`team-message-avatar ${message.senderRole}`}>{message.senderName.split(/\s+/).map((part) => part[0]).slice(0, 2).join("").toUpperCase()}</span>
-              <div className="team-message-body">
-                <div className="team-message-meta">
-                  <strong>{message.senderName}{message.senderUsername === currentUser.username ? " · You" : ""}</strong>
-                  <span>{message.senderRole === "manager" ? "Manager" : "Employee"} · {new Date(message.createdAt).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" })}</span>
-                </div>
-                <p>{message.text}</p>
-              </div>
-            </article>
-          ))}
-        </div>
-        {error && <p className="team-chat-error" role="alert">{error}</p>}
-        <form className="team-chat-compose" onSubmit={onSend}>
-          <input
-            ref={composerRef}
-            value={draft}
-            onChange={(event) => onDraftChange(event.target.value)}
-            maxLength={2000}
-            placeholder={`Message #onboarding-team as ${currentUser.role === "manager" ? "Manager" : "Employee"}…`}
-            aria-label="Message the employee and manager group"
-          />
-          <button type="submit" disabled={!draft.trim() || sending} aria-label="Send"><Send size={16} /> {sending ? "Sending…" : "Send"}</button>
+        {(sendError || error) && <p className="dm-error" role="alert">{sendError || error}</p>}
+        <form className="team-chat-compose dm-compose" onSubmit={send}>
+          <input aria-label="Message" placeholder="Write a message…" value={draft} maxLength={2000} disabled={!peer || sending} onChange={(event) => setDraft(event.target.value)} />
+          <button type="submit" disabled={!peer || !draft.trim() || sending}><Send size={16} aria-hidden="true" /> Send</button>
         </form>
       </div>
     </section>

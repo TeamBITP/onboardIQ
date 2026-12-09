@@ -29,10 +29,10 @@ export function useDashboardData({
   const [activity, setActivity] = useState<Activity[]>([]);
   const [loading, setLoading] = useState(true);
 
-  const refresh = useCallback(async () => {
+  const refresh = useCallback(async (requestId?: string) => {
     setLoading(true);
     try {
-      const data = await fetchDashboardData();
+      const data = await fetchDashboardData(requestId);
       setTasks(data.tasks);
       setKnowledge(data.knowledge);
       setActivity(data.activity);
@@ -70,14 +70,11 @@ export function useDashboardData({
 
   const updateTask = useCallback(
     async (task: Task, status: string) => {
-      try {
-        await updateTaskStatus(task.id, status);
-        await refresh();
-      } catch (error) {
-        onNotice(error instanceof Error ? error.message : "Could not update the request.");
-      }
+      await updateTaskStatus(task.id, status);
+      setTasks((current) => current.map((item) => item.id === task.id ? { ...item, status } : item));
+      onNotice(status === "APPROVED" ? "Request approved." : status === "REJECTED" ? "Request declined." : "Request marked complete.");
     },
-    [onNotice, refresh],
+    [onNotice],
   );
 
   const pendingTasks = useMemo(

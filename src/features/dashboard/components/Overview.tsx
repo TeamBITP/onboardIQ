@@ -7,14 +7,13 @@ import {
   CheckCheck,
   ClipboardList,
   Clock3,
-  MapPin,
   Sparkles,
 } from "lucide-react";
 import { StatCard } from "@/components/ui/StatCard";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { REQUIRED_STEPS } from "@/features/onboarding/checklist";
 import type { OnboardingProgress } from "@/features/onboarding/useOnboardingProgress";
-import { shortDate } from "@/lib/utils";
+import { requestDisplayText, shortDate } from "@/lib/utils";
 import type { Activity, Task } from "@/types";
 
 export interface OverviewProps {
@@ -22,10 +21,11 @@ export interface OverviewProps {
   openTasks: Task[];
   activity: Activity[];
   loading: boolean;
+  knowledgeCount: number;
   displayName: string;
   canCreateRequest: boolean;
   progress: OnboardingProgress;
-  onViewOnboarding: () => void;
+  onViewOnboarding?: () => void;
   onChat: () => void;
   onRequest: () => void;
   onViewTasks: () => void;
@@ -39,6 +39,7 @@ export function Overview({
   openTasks,
   activity,
   loading,
+  knowledgeCount,
   displayName,
   canCreateRequest,
   progress,
@@ -51,40 +52,24 @@ export function Overview({
 }: OverviewProps) {
   const percentage = Math.round(100 * progress.completed / REQUIRED_STEPS.length);
   const pendingCount = tasks.filter((task) => task.status === "PENDING_APPROVAL").length;
+  const completedCount = tasks.filter((task) => task.status === "COMPLETED").length;
 
   return (
-    <>
+    <div className="overview-page">
       <div className="welcome-row">
         <div>
-          <div className="eyebrow">THURSDAY, 4 DECEMBER</div>
-          <h1>
-            Good morning, {displayName} <span className="wave">✦</span>
-          </h1>
-          <p>Your first steps, all in one place.</p>
+          <h1>Welcome, {displayName}</h1>
+          <p>{canCreateRequest ? "Track your onboarding progress and support requests." : "Review onboarding requests and recent team activity."}</p>
         </div>
         {canCreateRequest && (
-          <button className="outline-button" type="button" onClick={onRequest}>
-            <span>+</span> New request
+          <button className="primary-button" type="button" onClick={onRequest}>
+            New request <ArrowRight size={16} aria-hidden="true" />
           </button>
         )}
       </div>
 
-      <div className="location-banner">
-        <div className="banner-icon">
-          <MapPin size={18} />
-        </div>
-        <div>
-          <strong>Wipro · Bengaluru</strong>
-          <span>Kodathi office · single-location prototype</span>
-        </div>
-        <span className="demo-label">DEMO LOCATION</span>
-      </div>
-
       <div className="section-title-row">
-        <div>
-          <h2>Your onboarding</h2>
-          <p>A quick view of your progress and next steps.</p>
-        </div>
+        <h2>Request summary</h2>
         <button type="button" className="text-button" onClick={onViewTasks}>
           View requests <ArrowRight size={15} />
         </button>
@@ -93,93 +78,85 @@ export function Overview({
       <div className="stats-grid">
         <StatCard
           label="Open requests"
-          value={loading ? "—" : String(openTasks.length).padStart(2, "0")}
+          value={loading ? "—" : String(openTasks.length)}
           icon={ClipboardList}
           tone="lavender"
-          meta="Requests in progress"
+          meta="Pending or approved"
           onClick={onViewTasks}
         />
         <StatCard
           label="Awaiting review"
-          value={loading ? "—" : String(pendingCount).padStart(2, "0")}
+          value={loading ? "—" : String(pendingCount)}
           icon={Clock3}
           tone="peach"
-          meta="Human approval required"
+          meta="Pending a decision"
           onClick={onViewApprovals}
         />
         <StatCard
-          label="Knowledge guides"
-          value="05"
-          icon={BookOpen}
+          label="Completed requests"
+          value={loading ? "—" : String(completedCount)}
+          icon={CheckCheck}
           tone="mint"
-          meta="Local demo records"
-          onClick={onViewKnowledge}
+          meta="Marked complete"
+          onClick={onViewTasks}
         />
         <StatCard
-          label="Ready to explore"
-          value="07"
-          icon={Sparkles}
+          label="Knowledge guides"
+          value={loading ? "—" : String(knowledgeCount)}
+          icon={BookOpen}
           tone="blue"
-          meta="Onboarding agents"
-          onClick={onChat}
+          meta="Available in the knowledge base"
+          onClick={onViewKnowledge}
         />
       </div>
 
-      <div className="dashboard-grid">
+      <div className={`dashboard-grid${onViewOnboarding ? "" : " overview-manager-grid"}`}>
         <section className="panel assistant-card">
           <div className="panel-heading">
             <div className="agent-icon">
               <Sparkles size={18} />
             </div>
             <div>
-              <h3>Your onboarding assistant</h3>
-              <span>Search approved demo guidance</span>
+              <h3>Onboarding assistant</h3>
             </div>
-            <span className="online-tag">
-              <span /> READY
-            </span>
           </div>
           <p className="assistant-prompt">
-            Need a hand getting started? Ask about facilities, access, learning or your next steps.
+            Find guidance on workplace access, facilities, and training.
           </p>
           <button type="button" className="assistant-cta" onClick={onChat}>
             Ask the assistant <ArrowRight size={16} />
           </button>
-          <div className="suggestion-row">
-            <button type="button" onClick={onChat}>Cab registration</button>
-            <button type="button" onClick={onChat}>IT access</button>
-            <button type="button" onClick={onChat}>Learning checklist</button>
-          </div>
         </section>
 
-        <section className="panel progress-card">
-          <div className="panel-heading">
-            <div className="panel-icon lavender">
-              <CheckCheck size={18} />
-            </div>
-            <div>
-              <h3>Getting started</h3>
-              <span>Your onboarding checklist</span>
-            </div>
-          </div>
-          {progress.steps ? (
-            <>
-              <div className="progress-summary">
-                <strong>{progress.completed} <span>/ {REQUIRED_STEPS.length} complete</span></strong>
-                <span>{percentage}%</span>
+        {onViewOnboarding && (
+          <section className="panel progress-card">
+            <div className="panel-heading">
+              <div className="panel-icon lavender">
+                <CheckCheck size={18} />
               </div>
-              <div className="progress-track" aria-hidden="true">
-                <span style={{ width: `${percentage}%` }} />
+              <div>
+                <h3>Week 1 checklist</h3>
               </div>
-              <p>{progress.next ? `Up next ? ${progress.next.label}` : "All first-week tasks are complete."}</p>
-            </>
-          ) : (
-            <p>{progress.error || "Loading checklist?"}</p>
-          )}
-          <button type="button" className="text-button" onClick={onViewOnboarding}>
-            Open onboarding <ArrowRight size={15} />
-          </button>
-        </section>
+            </div>
+            {progress.steps ? (
+              <>
+                <div className="progress-summary">
+                  <strong>{progress.completed} <span>/ {REQUIRED_STEPS.length} complete</span></strong>
+                  <span>{percentage}%</span>
+                </div>
+                <div className="progress-track" aria-hidden="true">
+                  <span style={{ width: `${percentage}%` }} />
+                </div>
+                <p>{progress.next ? `Next step · ${progress.next.label}` : "All first-week tasks are complete."}</p>
+              </>
+            ) : (
+              <p>{progress.error || "Loading checklist…"}</p>
+            )}
+            <button type="button" className="text-button" onClick={onViewOnboarding}>
+              Open onboarding <ArrowRight size={15} />
+            </button>
+          </section>
+        )}
 
         <section className="panel tasks-card">
           <div className="panel-heading">
@@ -188,21 +165,19 @@ export function Overview({
             </div>
             <div>
               <h3>Recent requests</h3>
-              <span>Your support requests</span>
             </div>
             <button type="button" className="small-link" onClick={onViewTasks}>
               See all <ArrowRight size={14} />
             </button>
           </div>
           {loading ? (
-            <div className="empty-state compact">Loading local requests…</div>
+            <div className="empty-state compact">Loading requests…</div>
           ) : tasks.length === 0 ? (
             <div className="empty-state compact">
               <div className="empty-icon">
                 <ClipboardList size={19} />
               </div>
-              <strong>No requests just yet</strong>
-              <span>When you need help, create a request and track it here.</span>
+              <strong>No requests yet</strong>
             </div>
           ) : (
             <div className="mini-task-list">
@@ -210,7 +185,7 @@ export function Overview({
                 <div className="mini-task" key={task.id}>
                   <div className="task-dot" />
                   <div className="mini-task-copy">
-                    <strong>{task.title}</strong>
+                    <strong>{requestDisplayText(task.title)}</strong>
                     <span>
                       {task.category} · {shortDate(task.createdAt)}
                     </span>
@@ -229,10 +204,11 @@ export function Overview({
             </div>
             <div>
               <h3>Recent activity</h3>
-              <span>A transparent record of actions</span>
             </div>
           </div>
-          {activity.length === 0 ? (
+          {loading ? (
+            <div className="empty-state compact">Loading activity…</div>
+          ) : activity.length === 0 ? (
             <div className="empty-state compact activity-empty">
               Your request and approval history will show here.
             </div>
@@ -244,8 +220,8 @@ export function Overview({
                     <ArrowDownLeft size={13} />
                   </span>
                   <div>
-                    <strong>{item.action}</strong>
-                    <span>{item.task?.title ?? item.details}</span>
+                    <strong>{requestDisplayText(item.action)}</strong>
+                    <span>{requestDisplayText(item.task?.title ?? item.details)}</span>
                   </div>
                   <time>{shortDate(item.createdAt)}</time>
                 </div>
@@ -257,6 +233,6 @@ export function Overview({
           </button>
         </section>
       </div>
-    </>
+    </div>
   );
 }

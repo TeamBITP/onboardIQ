@@ -8,12 +8,15 @@ import { Topbar } from "@/components/layout/Topbar";
 import { NoticeBanner } from "@/components/ui/NoticeBanner";
 import { Approvals } from "@/features/dashboard/components/Approvals";
 import { Assistant } from "@/features/dashboard/components/Assistant";
+import { EmployeeTracking } from "@/features/dashboard/components/EmployeeTracking";
 import { Knowledge } from "@/features/dashboard/components/Knowledge";
 import { LoginScreen } from "@/features/dashboard/components/LoginScreen";
 import { Overview } from "@/features/dashboard/components/Overview";
 import { RequestModal } from "@/features/dashboard/components/RequestModal";
 import { Requests } from "@/features/dashboard/components/Requests";
+import { TeamChat } from "@/features/dashboard/components/TeamChat";
 import { useAssistantChat } from "@/features/dashboard/hooks/useAssistantChat";
+import { useChatInbox } from "@/features/dashboard/hooks/useChatInbox";
 import { useDashboardData } from "@/features/dashboard/hooks/useDashboardData";
 import { Onboarding } from "@/features/onboarding/Onboarding";
 import { ONBOARDING_REQUESTS, type OnboardingRequest } from "@/features/onboarding/checklist";
@@ -21,13 +24,15 @@ import { useOnboardingProgress } from "@/features/onboarding/useOnboardingProgre
 import { useAuth } from "@/hooks/use-session";
 import type { RequestFilter, Section } from "@/types";
 
-const SECTION_TO_PARAM: Record<Exclude<Section, "Chat">, string> = {
+const SECTION_TO_PARAM: Record<Section, string> = {
   Overview: "overview",
   Onboarding: "onboarding",
   "AI assistant": "assistant",
   "My requests": "requests",
   Approvals: "approvals",
+  "Employee tracking": "employee-tracking",
   "Knowledge base": "knowledge",
+  Chat: "chat",
 };
 
 const PARAM_TO_SECTION: Record<string, Section> = {
@@ -36,7 +41,9 @@ const PARAM_TO_SECTION: Record<string, Section> = {
   assistant: "AI assistant",
   requests: "My requests",
   approvals: "Approvals",
+  "employee-tracking": "Employee tracking",
   knowledge: "Knowledge base",
+  chat: "Chat",
 };
 
 /** Root interactive onboarding workspace component. */
@@ -61,23 +68,30 @@ export function Home() {
   const [notice, setNotice] = useState("");
   const [requestForm, setRequestForm] = useState<"general" | OnboardingRequest | null>(null);
   const [selectedRequestId, setSelectedRequestId] = useState<string>();
-  const progress = useOnboardingProgress(user?.username);
+  const [chatFollowUp, setChatFollowUp] = useState<{ username: string; draft: string }>();
+  const progress = useOnboardingProgress(user?.role === "user" ? user.username : undefined);
 
   const sectionParam = searchParams.get("section") ?? "overview";
   const rawSection = PARAM_TO_SECTION[sectionParam] ?? "Overview";
-  const section: Section =
-    rawSection === "Approvals" && user?.role !== "manager" ? "Overview" : rawSection;
+  const managerOnboarding = rawSection === "Onboarding" && user?.role === "manager";
+  const employeeTracking = rawSection === "Employee tracking" && user?.role === "user";
+  const section: Section = managerOnboarding || employeeTracking || (rawSection === "Approvals" && user?.role !== "manager")
+    ? "Overview"
+    : rawSection;
+  useEffect(() => {
+    if (managerOnboarding || employeeTracking) router.replace("/");
+  }, [managerOnboarding, employeeTracking, router]);
+  const chat = useChatInbox(user?.username, user?.role === "manager" || section === "Chat");
   const requestFilter: RequestFilter =
     searchParams.get("filter") === "pending" ? "pending" : "all";
 
   const navigate = useCallback(
     (nextSection: Section, nextFilter?: RequestFilter, requestId?: string) => {
+      setChatFollowUp(undefined);
       setSelectedRequestId(requestId);
       const params = new URLSearchParams();
       if (nextSection !== "Overview") {
-        const slug =
-          SECTION_TO_PARAM[nextSection as Exclude<Section, "Chat">] ?? "overview";
-        params.set("section", slug);
+        params.set("section", SECTION_TO_PARAM[nextSection]);
       }
       if (nextSection === "My requests") {
         params.set("filter", nextFilter ?? "all");
@@ -182,15 +196,21 @@ export function Home() {
         pendingCount={pendingTasks.length}
         onSelectSection={(nextSection) => navigate(nextSection)}
         onLocationNotice={() =>
-          setNotice("This demo is scoped to one Bengaluru office location.")
+          setNotice("The workspace is set to the Kodathi office in Bengaluru.")
         }
       />
 
       <section className="main-area">
         <Topbar
+          key={user.username}
           user={user}
           section={section}
-          onSelectApprovals={() => navigate("Approvals")}
+          notifications={chat.inbox?.notifications ?? []}
+          onNotificationsRead={chat.reload}
+          onSelectApprovals={() => {
+            void refresh();
+            navigate("Approvals");
+          }}
           onSignOut={() => void handleSignOut()}
         />
 
@@ -203,13 +223,14 @@ export function Home() {
               openTasks={openTasks}
               activity={activity}
               loading={loading}
-              displayName={user.username === "manager" ? "Manager" : "Utkarsh"}
+              displayName={user.name}
+              knowledgeCount={knowledge.length}
               canCreateRequest={user.role === "user"}
               onChat={() => navigate("AI assistant")}
               onRequest={() => setRequestForm("general")}
               onViewTasks={() => navigate("My requests")}
               progress={progress}
-              onViewOnboarding={() => navigate("Onboarding")}
+              onViewOnboarding={user.role === "user" ? () => navigate("Onboarding") : undefined}
               onViewApprovals={() =>
                 user.role === "manager"
                   ? navigate("Approvals")
@@ -253,10 +274,11 @@ export function Home() {
               loading={loading}
               canCreateRequest={user.role === "user"}
               canCompleteRequests={user.role === "user"}
+              canDecideRequests={user.role === "manager"}
               onFilterChange={(nextFilter) => navigate("My requests", nextFilter)}
               selectedRequestId={selectedRequestId}
               onCreate={() => setRequestForm("general")}
-              onUpdate={(task, status) => void updateTask(task, status)}
+              onUpdate={updateTask}
             />
           )}
 
@@ -264,13 +286,47 @@ export function Home() {
             <Approvals
               tasks={pendingTasks}
               loading={loading}
-              onUpdate={(task, status) => void updateTask(task, status)}
+              selectedRequestId={selectedRequestId}
+              onUpdate={updateTask}
               onRequests={() => navigate("My requests", "all")}
+            />
+          )}
+
+          {section === "Employee tracking" && user.role === "manager" && (
+            <EmployeeTracking
+              onMessage={(employee, draft) => {
+                setChatFollowUp({ username: employee.username, draft });
+                router.push("/?section=chat");
+              }}
+              onDecision={() => { void refresh(); }}
             />
           )}
 
           {section === "Knowledge base" && (
             <Knowledge items={knowledge} loading={loading} />
+          )}
+
+          {section === "Chat" && (
+            <TeamChat
+              key={`${user.username}:${chatFollowUp?.username ?? ""}`}
+              currentUser={user}
+              initialRecipient={chatFollowUp?.username}
+              initialDraft={chatFollowUp?.draft}
+              peers={chat.inbox?.peers ?? []}
+              messages={chat.inbox?.messages ?? []}
+              error={chat.error}
+              loading={!chat.inbox && !chat.error}
+              onSent={chat.reload}
+              onOpenRequest={(requestId) => {
+                if (user.role === "manager") {
+                  void refresh(requestId);
+                  navigate("Approvals", undefined, requestId);
+                } else {
+                  void refresh(requestId);
+                  navigate("My requests", "all", requestId);
+                }
+              }}
+            />
           )}
 
           <Footer />

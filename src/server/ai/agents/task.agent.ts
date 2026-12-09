@@ -74,7 +74,7 @@ export function buildHumanReadableTitle(context: AgentContext): string {
     for (let i = 0; i < 2; i += 1) {
       cleaned = cleaned
         .replace(
-          /^(?:please\s+|can\s+you\s+|could\s+you\s+|i\s+need\s+|i\s+want(?:\s+to)?\s+|submit\s+|create\s+|open\s+|request\s+)(?:a\s+|an\s+|the\s+)?/i,
+          /^(?:please\s+|can\s+you\s+|could\s+you\s+|i\s+need\s+|i\s+want(?:\s+to)?\s+|raise\s+|submit\s+|create\s+|open\s+|request\s+)(?:a\s+|an\s+|the\s+)?/i,
           "",
         )
         .trim();
@@ -111,20 +111,9 @@ export async function runTaskAgent(
 
   const title = buildHumanReadableTitle(context);
 
-  const descriptionParts = [context.userMessage];
-  if (itAccess?.prerequisites.length) {
-    descriptionParts.push(`Prerequisites: ${itAccess.prerequisites.join("; ")}`);
-  }
-  if (learning?.checklist.length) {
-    descriptionParts.push(`Learning checklist: ${learning.checklist.join("; ")}`);
-  }
-  if (facilities?.guidance) {
-    descriptionParts.push(`Facilities notes: ${facilities.guidance}`);
-  }
-
   const task = await createOnboardingTask({
     title,
-    description: descriptionParts.join("\n\n"),
+    description: context.userMessage.trim(),
     category,
     workflowId: context.workflowId,
     username: context.user.username,
@@ -141,7 +130,7 @@ export async function runTaskAgent(
   return {
     agent: "TASK",
     status: "WAITING_FOR_APPROVAL",
-    output: `Created local request ${task.id} (${task.category}) with status ${task.status}. Human approval is required.`,
+    output: `Submitted “${task.title}” for manager review.`,
     data,
   };
 }
