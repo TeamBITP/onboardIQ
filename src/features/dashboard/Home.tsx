@@ -1,0 +1,259 @@
+"use client";
+
+import { useRouter, useSearchParams } from "next/navigation";
+import { useCallback, useState } from "react";
+import { Footer } from "@/components/layout/Footer";
+import { Sidebar } from "@/components/layout/Sidebar";
+import { Topbar } from "@/components/layout/Topbar";
+import { NoticeBanner } from "@/components/ui/NoticeBanner";
+import { Approvals } from "@/features/dashboard/components/Approvals";
+import { Assistant } from "@/features/dashboard/components/Assistant";
+import { Knowledge } from "@/features/dashboard/components/Knowledge";
+import { LoginScreen } from "@/features/dashboard/components/LoginScreen";
+import { Overview } from "@/features/dashboard/components/Overview";
+import { RequestModal } from "@/features/dashboard/components/RequestModal";
+import { Requests } from "@/features/dashboard/components/Requests";
+import { useAssistantChat } from "@/features/dashboard/hooks/useAssistantChat";
+import { useDashboardData } from "@/features/dashboard/hooks/useDashboardData";
+import { useAuth } from "@/hooks/use-session";
+import type { RequestFilter, Section } from "@/types";
+
+const SECTION_TO_PARAM: Record<Exclude<Section, "Chat">, string> = {
+  Overview: "overview",
+  "AI assistant": "assistant",
+  "My requests": "requests",
+  Approvals: "approvals",
+  "Knowledge base": "knowledge",
+};
+
+const PARAM_TO_SECTION: Record<string, Section> = {
+  overview: "Overview",
+  assistant: "AI assistant",
+  requests: "My requests",
+  approvals: "Approvals",
+  knowledge: "Knowledge base",
+};
+
+/** Root interactive onboarding workspace component. */
+export function Home() {
+  const {
+    user,
+    authLoading,
+    authBusy,
+    authError,
+    loginUsername,
+    loginPassword,
+    setUser,
+    setAuthError,
+    setLoginUsername,
+    setLoginPassword,
+    signIn,
+    signOut,
+  } = useAuth();
+
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const [notice, setNotice] = useState("");
+  const [showRequestForm, setShowRequestForm] = useState(false);
+
+  const sectionParam = searchParams.get("section") ?? "overview";
+  const rawSection = PARAM_TO_SECTION[sectionParam] ?? "Overview";
+  const section: Section =
+    rawSection === "Approvals" && user?.role !== "manager" ? "Overview" : rawSection;
+  const requestFilter: RequestFilter =
+    searchParams.get("filter") === "pending" ? "pending" : "all";
+
+  const navigate = useCallback(
+    (nextSection: Section, nextFilter?: RequestFilter) => {
+      const params = new URLSearchParams();
+      if (nextSection !== "Overview") {
+        const slug =
+          SECTION_TO_PARAM[nextSection as Exclude<Section, "Chat">] ?? "overview";
+        params.set("section", slug);
+      }
+      if (nextSection === "My requests") {
+        params.set("filter", nextFilter ?? "all");
+      }
+      const queryString = params.toString();
+      router.push(queryString ? `/?${queryString}` : "/");
+    },
+    [router],
+  );
+
+  const handleUnauthorized = useCallback(
+    (message: string) => {
+      setUser(null);
+      setAuthError(message);
+    },
+    [setAuthError, setUser],
+  );
+
+  const {
+    tasks,
+    knowledge,
+    activity,
+    loading,
+    pendingTasks,
+    openTasks,
+    refresh,
+    createRequest,
+    updateTask,
+  } = useDashboardData({
+    user,
+    onUnauthorized: handleUnauthorized,
+    onNotice: setNotice,
+  });
+
+  const { messages, query, sending, setQuery, sendMessage } = useAssistantChat({
+    onTaskCreated: refresh,
+  });
+
+  async function handleSignIn(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const ok = await signIn();
+    if (ok) {
+      navigate("Overview");
+    }
+  }
+
+  async function handleSignOut() {
+    try {
+      await signOut();
+      router.replace("/");
+      setShowRequestForm(false);
+      setNotice("");
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : "Could not sign out.");
+    }
+  }
+
+  async function handleCreateRequest(payload: {
+    title: string;
+    description: string;
+    category: string;
+    location: string;
+  }) {
+    try {
+      setShowRequestForm(false);
+      navigate("My requests", "all");
+      await createRequest(payload);
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : "Could not submit the request.");
+    }
+  }
+
+  if (authLoading) {
+    return (
+      <main className="auth-shell">
+        <p className="auth-loading">Checking your sign-in…</p>
+      </main>
+    );
+  }
+
+  if (!user) {
+    return (
+      <LoginScreen
+        username={loginUsername}
+        password={loginPassword}
+        error={authError}
+        busy={authBusy}
+        onUsernameChange={setLoginUsername}
+        onPasswordChange={setLoginPassword}
+        onSubmit={(event) => void handleSignIn(event)}
+      />
+    );
+  }
+
+  return (
+    <main className="app-shell">
+      <Sidebar
+        user={user}
+        section={section}
+        pendingCount={pendingTasks.length}
+        onSelectSection={(nextSection) => navigate(nextSection)}
+        onLocationNotice={() =>
+          setNotice("This demo is scoped to one Bengaluru office location.")
+        }
+      />
+
+      <section className="main-area">
+        <Topbar
+          user={user}
+          section={section}
+          onSelectApprovals={() => navigate("Approvals")}
+          onSignOut={() => void handleSignOut()}
+        />
+
+        <div className="content">
+          <NoticeBanner message={notice} onDismiss={() => setNotice("")} />
+
+          {section === "Overview" && (
+            <Overview
+              tasks={tasks}
+              openTasks={openTasks}
+              activity={activity}
+              loading={loading}
+              displayName={user.username === "manager" ? "Manager" : "Utkarsh"}
+              canCreateRequest={user.role === "user"}
+              onChat={() => navigate("AI assistant")}
+              onRequest={() => setShowRequestForm(true)}
+              onViewTasks={() => navigate("My requests", "all")}
+              onViewApprovals={() =>
+                user.role === "manager"
+                  ? navigate("Approvals")
+                  : navigate("My requests", "pending")
+              }
+              onViewKnowledge={() => navigate("Knowledge base")}
+            />
+          )}
+
+          {section === "AI assistant" && (
+            <Assistant
+              messages={messages}
+              query={query}
+              sending={sending}
+              canCreateRequest={user.role === "user"}
+              onQueryChange={setQuery}
+              onSend={(text) => void sendMessage(text)}
+              onRequest={() => setShowRequestForm(true)}
+            />
+          )}
+
+          {section === "My requests" && (
+            <Requests
+              tasks={tasks}
+              filter={requestFilter}
+              loading={loading}
+              canCreateRequest={user.role === "user"}
+              canCompleteRequests={user.role === "user"}
+              onFilterChange={(nextFilter) => navigate("My requests", nextFilter)}
+              onCreate={() => setShowRequestForm(true)}
+              onUpdate={(task, status) => void updateTask(task, status)}
+            />
+          )}
+
+          {section === "Approvals" && user.role === "manager" && (
+            <Approvals
+              tasks={pendingTasks}
+              loading={loading}
+              onUpdate={(task, status) => void updateTask(task, status)}
+              onRequests={() => navigate("My requests", "all")}
+            />
+          )}
+
+          {section === "Knowledge base" && (
+            <Knowledge items={knowledge} loading={loading} />
+          )}
+
+          <Footer />
+        </div>
+      </section>
+
+      <RequestModal
+        open={showRequestForm}
+        onClose={() => setShowRequestForm(false)}
+        onSubmit={handleCreateRequest}
+      />
+    </main>
+  );
+}
