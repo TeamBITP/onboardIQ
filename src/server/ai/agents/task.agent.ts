@@ -1,3 +1,4 @@
+import { formatContactLine, getContactByKey } from "@/server/ai/contacts";
 import type {
   AgentContext,
   AgentResult,
@@ -11,11 +12,16 @@ function capitalizeFirst(value: string): string {
 }
 
 function normalizeResourceName(raw: string): string {
-  const cleaned = raw
-    .trim()
-    .replace(/[.!?]+$/, "")
-    .replace(/\s+(?:access\s+request|request|access)$/i, "")
-    .trim();
+  let cleaned = raw.trim().replace(/[.!?]+$/, "");
+  for (let i = 0; i < 2; i += 1) {
+    cleaned = cleaned
+      .replace(
+        /^(?:please\s+|raise\s+(?:a\s+)?(?:ticket|request)\s+for\s+|submit\s+(?:a\s+)?(?:ticket|request)\s+for\s+|create\s+(?:a\s+)?(?:ticket|request)\s+for\s+|request\s+|my\s+|a\s+|an\s+|the\s+)/i,
+        "",
+      )
+      .trim();
+  }
+  cleaned = cleaned.replace(/\s+(?:access\s+request|request|access)$/i, "").trim();
   return cleaned || "Application";
 }
 
@@ -46,24 +52,29 @@ export function buildHumanReadableTitle(context: AgentContext): string {
 
   let title: string;
 
-  if (itAccess && learning) {
+  if (itAccess && learning && learning.sourcesUsed.length > 0) {
     const resource = normalizeResourceName(itAccess.requestedResource);
+    const isLaptop = /^laptop$/i.test(resource);
     const learningTopic = extractLearningPhrase(
       context.userMessage,
       learning.recommendedCourses,
     );
-    title = `${resource} access and ${learningTopic} request`;
+    title = isLaptop
+      ? `${resource} and ${learningTopic} request`
+      : `${resource} access and ${learningTopic} request`;
   } else if (itAccess) {
     const resource = normalizeResourceName(itAccess.requestedResource);
-    title = `${resource} access request`;
-  } else if (facilities) {
+    title = /^laptop$/i.test(resource)
+      ? "Laptop request"
+      : `${resource} access request`;
+  } else if (facilities && facilities.sourcesUsed.length > 0) {
     const topic = facilities.topic
       .trim()
       .replace(/[.!?]+$/, "")
       .replace(/\s+(?:guidance|request)$/i, "")
       .trim();
     title = `${capitalizeFirst(topic || "Facilities")} request`;
-  } else if (learning) {
+  } else if (learning && learning.sourcesUsed.length > 0) {
     const learningTopic = extractLearningPhrase(
       context.userMessage,
       learning.recommendedCourses,
@@ -74,7 +85,7 @@ export function buildHumanReadableTitle(context: AgentContext): string {
     for (let i = 0; i < 2; i += 1) {
       cleaned = cleaned
         .replace(
-          /^(?:please\s+|can\s+you\s+|could\s+you\s+|i\s+need\s+|i\s+want(?:\s+to)?\s+|submit\s+|create\s+|open\s+|request\s+)(?:a\s+|an\s+|the\s+)?/i,
+          /^(?:please\s+|can\s+you\s+|could\s+you\s+|i\s+need\s+|i\s+want(?:\s+to)?\s+|raise\s+(?:a\s+)?(?:ticket|request)\s+for\s+|submit\s+|create\s+|open\s+|request\s+)(?:a\s+|an\s+|the\s+|my\s+)?/i,
           "",
         )
         .trim();
@@ -91,6 +102,43 @@ export function buildHumanReadableTitle(context: AgentContext): string {
   return title.slice(0, 120);
 }
 
+function buildStructuredDescription(
+  title: string,
+  category: "Facilities" | "IT & Access" | "Learning" | "Other",
+  context: AgentContext,
+): string {
+  const itAccess = context.upstreamOutputs.IT_ACCESS;
+  const facilities = context.upstreamOutputs.FACILITIES;
+  const learning = context.upstreamOutputs.LEARNING;
+
+  const requestedSummary = itAccess
+    ? /^laptop$/i.test(normalizeResourceName(itAccess.requestedResource))
+      ? "Laptop"
+      : `${normalizeResourceName(itAccess.requestedResource)} access`
+    : facilities && facilities.sourcesUsed.length > 0
+      ? facilities.topic
+      : learning && learning.sourcesUsed.length > 0
+        ? extractLearningPhrase(context.userMessage, learning.recommendedCourses)
+        : title;
+
+  const contactKey =
+    category === "IT & Access" ? "it" : category === "Learning" ? "hr" : "buddy";
+  const contactLine = formatContactLine(getContactByKey(contactKey)).replace(/^- /, "");
+
+  const lines = [
+    `Requested: ${requestedSummary}`,
+    `Requested by: ${context.user.username}`,
+    `Contact: ${contactLine} (demo)`,
+    "Status: Pending manager approval",
+  ];
+
+  if (itAccess?.prerequisites.length) {
+    lines.push(`Prerequisites: ${itAccess.prerequisites.join("; ")}`);
+  }
+
+  return lines.join("\n");
+}
+
 /**
  * TASK Agent: creates a local PENDING_APPROVAL OnboardingTask using upstream agent outputs.
  */
@@ -103,28 +151,18 @@ export async function runTaskAgent(
 
   const category: "Facilities" | "IT & Access" | "Learning" | "Other" = itAccess
     ? "IT & Access"
-    : facilities
+    : facilities && facilities.sourcesUsed.length > 0
       ? "Facilities"
-      : learning
+      : learning && learning.sourcesUsed.length > 0
         ? "Learning"
         : "Other";
 
   const title = buildHumanReadableTitle(context);
-
-  const descriptionParts = [context.userMessage];
-  if (itAccess?.prerequisites.length) {
-    descriptionParts.push(`Prerequisites: ${itAccess.prerequisites.join("; ")}`);
-  }
-  if (learning?.checklist.length) {
-    descriptionParts.push(`Learning checklist: ${learning.checklist.join("; ")}`);
-  }
-  if (facilities?.guidance) {
-    descriptionParts.push(`Facilities notes: ${facilities.guidance}`);
-  }
+  const description = buildStructuredDescription(title, category, context);
 
   const task = await createOnboardingTask({
     title,
-    description: descriptionParts.join("\n\n"),
+    description,
     category,
     workflowId: context.workflowId,
     username: context.user.username,

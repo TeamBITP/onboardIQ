@@ -35,6 +35,21 @@ export async function runFacilitiesAgent(
           limit: 3,
         });
 
+  if (facilitiesRecords.length === 0) {
+    return {
+      agent: "FACILITIES",
+      status: "SKIPPED",
+      output: "No matching Facilities records found; skipped.",
+      data: {
+        topic: "Facilities inquiry",
+        guidance: "",
+        requiresActionRequest: false,
+        verifiedVsDemoNote: "No matching local records found.",
+        sourcesUsed: [],
+      },
+    };
+  }
+
   const raw = await generateAgentText({
     systemInstruction: FACILITIES_SYSTEM_PROMPT,
     input: JSON.stringify({

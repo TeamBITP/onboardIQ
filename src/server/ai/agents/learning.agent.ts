@@ -34,6 +34,21 @@ export async function runLearningAgent(
           limit: 3,
         });
 
+  if (learningRecords.length === 0) {
+    return {
+      agent: "LEARNING",
+      status: "SKIPPED",
+      output: "No matching Learning records found; skipped.",
+      data: {
+        recommendedCourses: [],
+        checklist: [],
+        guidance: "",
+        sourcesUsed: [],
+        isDemoOnly: true,
+      },
+    };
+  }
+
   const raw = await generateAgentText({
     systemInstruction: LEARNING_SYSTEM_PROMPT,
     input: JSON.stringify({

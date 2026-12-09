@@ -1,11 +1,59 @@
-import { prisma } from "@/server/db";
+import { formatContactLine, getContactByKey } from "@/server/ai/contacts";
 import type { KnowledgeRecord } from "@/server/ai/schemas/agent.schema";
+import { prisma } from "@/server/db";
 
 export interface KnowledgeSearchOptions {
   query: string;
   categoryFilter?: string;
   strictCategory?: string;
   limit?: number;
+}
+
+const IT_SERVICE_DESK_LINE = formatContactLine(getContactByKey("it")).replace(/^- /, "");
+
+/**
+ * Code-defined demo laptop records merged before strictCategory filtering and scoring
+ * so shared teammate databases do not need re-seeding.
+ */
+const CODE_DEFINED_RECORDS: readonly KnowledgeRecord[] = [
+  {
+    id: "demo-laptop-pickup-setup",
+    title: "Laptop pickup and first-time setup",
+    category: "IT & Access",
+    location: "Bengaluru · Tower S1 (demo)",
+    body: `Pick up your laptop from Tower S1, ground floor, Laptop Walk-in Center. Steps: confirm laptop assignment and pickup time with the IT Service Desk (${IT_SERVICE_DESK_LINE}), collect the device, sign in, and check that it connects to the work network. (Demo placeholder)`,
+    isDemo: true,
+  },
+  {
+    id: "demo-laptop-issues",
+    title: "Laptop issues (delayed, network, damaged, or lost)",
+    category: "IT & Access",
+    location: "Bengaluru · Tower S1 (demo)",
+    body: `For laptops that are delayed, not assigned, not connecting to the work network, damaged or lost, contact the IT Service Desk: ${IT_SERVICE_DESK_LINE}. (Demo placeholder)`,
+    isDemo: true,
+  },
+];
+
+const SYNONYM_GROUPS: readonly (readonly string[])[] = [
+  ["laptop", "notebook", "machine", "device", "computer"],
+  ["wifi", "vpn", "network", "internet", "connectivity"],
+  ["pickup", "collect", "collection", "walk", "center", "tower", "ground"],
+  ["setup", "configure", "signin", "login", "first"],
+  ["damaged", "broken", "lost", "stolen", "delayed", "unassigned", "missing"],
+];
+
+function expandTerms(terms: string[]): string[] {
+  const expanded = new Set(terms);
+  for (const term of terms) {
+    for (const group of SYNONYM_GROUPS) {
+      if (group.includes(term)) {
+        for (const synonym of group) {
+          expanded.add(synonym);
+        }
+      }
+    }
+  }
+  return Array.from(expanded);
 }
 
 const STOPWORDS = new Set([
@@ -46,6 +94,17 @@ const STOPWORDS = new Set([
   "explain",
   "get",
   "demo",
+  "where",
+  "does",
+  "did",
+  "raise",
+  "ticket",
+  "tickets",
+  "open",
+  "file",
+  "book",
+  "grant",
+  "apply",
 ]);
 
 function tokenize(text: string): Set<string> {
@@ -58,8 +117,8 @@ function tokenize(text: string): Set<string> {
 }
 
 /**
- * Searches the SQLite KnowledgeItem table using stopword-filtered,
- * word-boundary weighted matching (title > category > body).
+ * Searches the onboarding KnowledgeItem table merged with code-defined demo records
+ * using stopword-filtered, synonym-expanded, word-boundary weighted matching.
  */
 export async function searchKnowledgeBase({
   query,
@@ -67,23 +126,31 @@ export async function searchKnowledgeBase({
   strictCategory,
   limit = 3,
 }: KnowledgeSearchOptions): Promise<KnowledgeRecord[]> {
-  const items = await prisma.knowledgeItem.findMany(
-    strictCategory ? { where: { category: strictCategory } } : undefined,
-  );
+  const dbItems = await prisma.knowledgeItem.findMany();
+  const allItems: KnowledgeRecord[] = [
+    ...dbItems
+      .filter((item) => item.title !== "Where to get onboarding help")
+      .map((item) => ({
+        id: item.id,
+        title: item.title,
+        category: item.category,
+        location: item.location,
+        body: item.body,
+        isDemo: item.isDemo,
+      })),
+    ...CODE_DEFINED_RECORDS,
+  ];
 
-  const terms = Array.from(tokenize(query)).filter((term) => !STOPWORDS.has(term));
+  const items = strictCategory
+    ? allItems.filter((item) => item.category === strictCategory)
+    : allItems;
 
-  if (terms.length === 0) {
-    const fallback = strictCategory ? items.slice(0, limit) : [];
-    return fallback.map((item) => ({
-      id: item.id,
-      title: item.title,
-      category: item.category,
-      location: item.location,
-      body: item.body,
-      isDemo: item.isDemo,
-    }));
+  const baseTerms = Array.from(tokenize(query)).filter((term) => !STOPWORDS.has(term));
+  if (baseTerms.length === 0) {
+    return [];
   }
+
+  const terms = expandTerms(baseTerms);
 
   const scored = items
     .map((item) => {
@@ -114,20 +181,8 @@ export async function searchKnowledgeBase({
   const topScore = scored[0]?.score ?? 0;
   const minScore = topScore >= 3 ? Math.ceil(topScore * 0.4) : 1;
 
-  const relevant = scored
+  return scored
     .filter(({ score }) => score >= minScore)
     .slice(0, limit)
     .map(({ item }) => item);
-
-  const finalItems =
-    relevant.length > 0 ? relevant : strictCategory ? items.slice(0, limit) : [];
-
-  return finalItems.map((item) => ({
-    id: item.id,
-    title: item.title,
-    category: item.category,
-    location: item.location,
-    body: item.body,
-    isDemo: item.isDemo,
-  }));
 }

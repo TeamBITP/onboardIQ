@@ -30,7 +30,8 @@ export function useAssistantChat({ onTaskCreated }: UseAssistantChatOptions = {}
       try {
         const data = await sendOrchestratePrompt(clean, (event) => setProgress((current) => [...current, event]));
         const waiting =
-          data.status === "WAITING_FOR_APPROVAL"
+          data.status === "WAITING_FOR_APPROVAL" &&
+          !/pending your manager's approval/i.test(data.summary)
             ? " Human approval is required before sensitive action can proceed."
             : "";
 

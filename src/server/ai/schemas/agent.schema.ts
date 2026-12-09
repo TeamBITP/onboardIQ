@@ -18,6 +18,9 @@ export const INTENTS = [
   "LEARNING_GUIDANCE",
   "FACILITIES_GUIDANCE",
   "GENERAL_ONBOARDING",
+  "CONTACT_LOOKUP",
+  "OUT_OF_SCOPE",
+  "GREETING",
 ] as const;
 
 export type Intent = (typeof INTENTS)[number];
@@ -105,7 +108,7 @@ export type AgentOutputDataMap = {
 
 export interface AgentResult<T extends AgentName = AgentName> {
   agent: T;
-  status: "COMPLETED" | "WAITING_FOR_APPROVAL";
+  status: "COMPLETED" | "WAITING_FOR_APPROVAL" | "SKIPPED";
   output: string;
   data: AgentOutputDataMap[T];
 }
@@ -225,7 +228,7 @@ export function validateFacilitiesModelOutput(
 
 export function validateRouterModelOutput(
   parsed: Record<string, unknown> | null,
-): { intent: Intent; agents: AgentName[] } | null {
+): { intent: Intent; agents: AgentName[]; hasMixedOutOfScope: boolean } | null {
   if (!parsed || typeof parsed.intent !== "string" || !Array.isArray(parsed.agents)) {
     return null;
   }
@@ -233,11 +236,16 @@ export function validateRouterModelOutput(
   if (!isIntent(normalizedIntent)) return null;
 
   const agents = parsed.agents.filter(isAgentName);
-  if (agents.length === 0) return null;
+  const allowsEmpty =
+    normalizedIntent === "OUT_OF_SCOPE" ||
+    normalizedIntent === "GREETING" ||
+    normalizedIntent === "CONTACT_LOOKUP";
+  if (!allowsEmpty && agents.length === 0) return null;
 
   return {
     intent: normalizedIntent,
     agents,
+    hasMixedOutOfScope: parsed.hasMixedOutOfScope === true,
   };
 }
 

@@ -215,7 +215,11 @@ export function Assistant({
                             <span>
                               STATUS: {message.workflow.status.replaceAll("_", " ")}
                             </span>
-                            <span>AGENTS: {message.workflow.agents.join(" → ")}</span>
+                            {message.workflow.agents.length > 0 ? (
+                              <span>AGENTS: {message.workflow.agents.join(" → ")}</span>
+                            ) : (
+                              <span>AGENTS: Direct reply</span>
+                            )}
                             {message.workflow.requiresApproval && (
                               <span className="orchestrator-approval">
                                 APPROVAL REQUIRED
