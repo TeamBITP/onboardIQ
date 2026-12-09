@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect } from "react";
 import { ArrowRight, Check, ClipboardList } from "lucide-react";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { shortDate } from "@/lib/utils";
@@ -12,6 +13,7 @@ export interface RequestsProps {
   canCreateRequest: boolean;
   canCompleteRequests: boolean;
   onFilterChange: (filter: RequestFilter) => void;
+  selectedRequestId?: string;
   onCreate: () => void;
   onUpdate: (task: Task, status: string) => void;
 }
@@ -24,9 +26,17 @@ export function Requests({
   canCreateRequest,
   canCompleteRequests,
   onFilterChange,
+  selectedRequestId,
   onCreate,
   onUpdate,
 }: RequestsProps) {
+  useEffect(() => {
+    if (!selectedRequestId || loading) return;
+    const entry = document.getElementById(`request-${selectedRequestId}`);
+    entry?.focus({ preventScroll: true });
+    entry?.scrollIntoView({ block: "nearest" });
+  }, [loading, selectedRequestId]);
+
   const pendingTasks = tasks.filter((task) => task.status === "PENDING_APPROVAL");
   const visibleTasks = filter === "pending" ? pendingTasks : tasks;
 
@@ -101,7 +111,7 @@ export function Requests({
           )
         ) : (
           visibleTasks.map((task) => (
-            <article className="request-row" key={task.id}>
+            <article className="request-row" key={task.id} id={`request-${task.id}`} tabIndex={-1}>
               <div className="request-icon">
                 <ClipboardList size={18} />
               </div>

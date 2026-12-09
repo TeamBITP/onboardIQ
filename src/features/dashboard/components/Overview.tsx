@@ -4,7 +4,6 @@ import {
   ArrowDownLeft,
   ArrowRight,
   BookOpen,
-  Check,
   CheckCheck,
   ClipboardList,
   Clock3,
@@ -13,6 +12,8 @@ import {
 } from "lucide-react";
 import { StatCard } from "@/components/ui/StatCard";
 import { StatusBadge } from "@/components/ui/StatusBadge";
+import { REQUIRED_STEPS } from "@/features/onboarding/checklist";
+import type { OnboardingProgress } from "@/features/onboarding/useOnboardingProgress";
 import { shortDate } from "@/lib/utils";
 import type { Activity, Task } from "@/types";
 
@@ -23,6 +24,8 @@ export interface OverviewProps {
   loading: boolean;
   displayName: string;
   canCreateRequest: boolean;
+  progress: OnboardingProgress;
+  onViewOnboarding: () => void;
   onChat: () => void;
   onRequest: () => void;
   onViewTasks: () => void;
@@ -38,12 +41,15 @@ export function Overview({
   loading,
   displayName,
   canCreateRequest,
+  progress,
+  onViewOnboarding,
   onChat,
   onRequest,
   onViewTasks,
   onViewApprovals,
   onViewKnowledge,
 }: OverviewProps) {
+  const percentage = Math.round(100 * progress.completed / REQUIRED_STEPS.length);
   const pendingCount = tasks.filter((task) => task.status === "PENDING_APPROVAL").length;
 
   return (
@@ -156,37 +162,23 @@ export function Overview({
               <span>Your onboarding checklist</span>
             </div>
           </div>
-          <div className="progress-summary">
-            <strong>
-              1 <span>/ 4 steps</span>
-            </strong>
-            <span>25%</span>
-          </div>
-          <div className="progress-track">
-            <span />
-          </div>
-          <div className="checklist">
-            <div className="checklist-item completed">
-              <span className="check-circle">
-                <Check size={12} />
-              </span>
-              <span>Explore your workspace</span>
-              <small>DONE</small>
-            </div>
-            <div className="checklist-item">
-              <span className="empty-circle" />
-              <span>Confirm your office details</span>
-              <small>UP NEXT</small>
-            </div>
-            <div className="checklist-item subdued">
-              <span className="empty-circle" />
-              <span>Check your access needs</span>
-            </div>
-            <div className="checklist-item subdued">
-              <span className="empty-circle" />
-              <span>Review learning checklist</span>
-            </div>
-          </div>
+          {progress.steps ? (
+            <>
+              <div className="progress-summary">
+                <strong>{progress.completed} <span>/ {REQUIRED_STEPS.length} complete</span></strong>
+                <span>{percentage}%</span>
+              </div>
+              <div className="progress-track" aria-hidden="true">
+                <span style={{ width: `${percentage}%` }} />
+              </div>
+              <p>{progress.next ? `Up next ? ${progress.next.label}` : "All first-week tasks are complete."}</p>
+            </>
+          ) : (
+            <p>{progress.error || "Loading checklist?"}</p>
+          )}
+          <button type="button" className="text-button" onClick={onViewOnboarding}>
+            Open onboarding <ArrowRight size={15} />
+          </button>
         </section>
 
         <section className="panel tasks-card">

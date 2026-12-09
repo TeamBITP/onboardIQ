@@ -3,7 +3,7 @@
 import { useCallback, useState } from "react";
 import { sendOrchestratePrompt } from "@/features/dashboard/api";
 import { INITIAL_ASSISTANT_MESSAGE } from "@/lib/constants";
-import type { ChatMessage } from "@/types";
+import type { ChatMessage, WorkflowProgress } from "@/types";
 
 export interface UseAssistantChatOptions {
   onTaskCreated?: () => Promise<void> | void;
@@ -15,6 +15,7 @@ export interface UseAssistantChatOptions {
 export function useAssistantChat({ onTaskCreated }: UseAssistantChatOptions = {}) {
   const [messages, setMessages] = useState<ChatMessage[]>([INITIAL_ASSISTANT_MESSAGE]);
   const [query, setQuery] = useState("");
+  const [progress, setProgress] = useState<WorkflowProgress[]>([]);
   const [sending, setSending] = useState(false);
 
   const sendMessage = useCallback(
@@ -24,9 +25,10 @@ export function useAssistantChat({ onTaskCreated }: UseAssistantChatOptions = {}
 
       setMessages((current) => [...current, { role: "user", text: clean }]);
       setQuery("");
+      setProgress([]);
       setSending(true);
       try {
-        const data = await sendOrchestratePrompt(clean);
+        const data = await sendOrchestratePrompt(clean, (event) => setProgress((current) => [...current, event]));
         const waiting =
           data.status === "WAITING_FOR_APPROVAL"
             ? " Human approval is required before sensitive action can proceed."
@@ -48,7 +50,7 @@ export function useAssistantChat({ onTaskCreated }: UseAssistantChatOptions = {}
             (execution.status === "WAITING_FOR_APPROVAL" || execution.status === "COMPLETED"),
         );
         if (createdTask && onTaskCreated) {
-          await onTaskCreated();
+          void Promise.resolve().then(onTaskCreated).catch(() => {});
         }
       } catch (error) {
         setMessages((current) => [
@@ -69,6 +71,7 @@ export function useAssistantChat({ onTaskCreated }: UseAssistantChatOptions = {}
     messages,
     query,
     sending,
+    progress,
     setQuery,
     sendMessage,
   };

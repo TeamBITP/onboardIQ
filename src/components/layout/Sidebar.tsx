@@ -60,6 +60,7 @@ export function Sidebar({
           <button
             key={label}
             type="button"
+            aria-current={section === label ? "page" : undefined}
             onClick={() => onSelectSection(label)}
             className={`nav-item ${section === label ? "active" : ""}`}
           >

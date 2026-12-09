@@ -1,3 +1,4 @@
+import type { WorkflowProgress, WorkflowStreamEvent } from "@/types";
 import { DEMO_LOCATION } from "@/lib/constants";
 import type { Activity, KnowledgeItem, OrchestrationResult, Task } from "@/types";
 
@@ -85,20 +86,43 @@ export async function updateTaskStatus(taskId: string, status: string): Promise<
 }
 
 /** Sends a user prompt to the multi-agent onboarding orchestrator endpoint. */
-export async function sendOrchestratePrompt(prompt: string): Promise<OrchestrationResult> {
+export async function sendOrchestratePrompt(
+  prompt: string,
+  onProgress: (event: WorkflowProgress) => void,
+): Promise<OrchestrationResult> {
   const response = await fetch("/api/orchestrate", {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", Accept: "application/x-ndjson" },
     body: JSON.stringify({ prompt }),
   });
 
-  const data = (await response.json()) as OrchestrationResult | { error?: string };
-  if (!response.ok || !("workflowId" in data)) {
-    throw new Error(
-      "error" in data
-        ? (data.error ?? "The assistant could not start the workflow.")
-        : "The assistant could not start the workflow.",
-    );
+  if (!response.ok || !response.headers.get("content-type")?.includes("application/x-ndjson")) {
+    const data = await response.json().catch(() => null);
+    if (response.ok && data?.workflowId) return data as OrchestrationResult;
+    throw new Error(data?.error ?? "The assistant could not start the workflow.");
   }
-  return data;
+  if (!response.body) throw new Error("The assistant response was empty.");
+
+  const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+  let buffered = "";
+  try {
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffered += value;
+      const lines = buffered.split("\n");
+      buffered = lines.pop() ?? "";
+      for (const line of lines) {
+        if (!line) continue;
+        const event = JSON.parse(line) as WorkflowStreamEvent;
+        if (event.type === "error") throw new Error(event.error);
+        if (event.type === "result") return event.result;
+        onProgress(event);
+      }
+    }
+  } finally {
+    await reader.cancel().catch(() => {});
+    reader.releaseLock();
+  }
+  throw new Error("The workflow connection ended before the reply arrived.");
 }

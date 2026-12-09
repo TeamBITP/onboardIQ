@@ -1,3 +1,4 @@
+import type { WorkflowStreamEvent } from "@/types";
 import { NextRequest, NextResponse } from "next/server";
 import { getSession } from "@/server/auth";
 import { orchestrateOnboardingRequest } from "@/server/ai/orchestrator/orchestrator";
@@ -40,6 +41,39 @@ export async function POST(request: NextRequest) {
 
   if (!prompt) {
     return NextResponse.json({ error: "Describe what you need help with." }, { status: 400 });
+  }
+
+  if (request.headers.get("accept") === "application/x-ndjson") {
+    const encoder = new TextEncoder();
+    let cancelled = false;
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        const emit = (event: WorkflowStreamEvent) => {
+          if (!cancelled) controller.enqueue(encoder.encode(JSON.stringify(event) + "\n"));
+        };
+
+        void orchestrateOnboardingRequest({ prompt, user: session, onProgress: emit })
+          .then((result) => emit({ type: "result", result }))
+          .catch((error) => {
+            console.error("Orchestrator workflow failed:", error);
+            emit({ type: "error", error: "The orchestrator could not complete this workflow." });
+          })
+          .finally(() => {
+            if (!cancelled) controller.close();
+          });
+      },
+      cancel() {
+        cancelled = true;
+      },
+    });
+
+    return new Response(body, {
+      headers: {
+        "Content-Type": "application/x-ndjson; charset=utf-8",
+        "Cache-Control": "no-cache, no-transform",
+        "X-Accel-Buffering": "no",
+      },
+    });
   }
 
   try {

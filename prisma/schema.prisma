@@ -76,3 +76,10 @@ model AuthSession {
   @@index([userId])
   @@index([expiresAt])
 }
+
+model OnboardingCompletion {
+  username String
+  step     String
+
+  @@id([username, step])
+}

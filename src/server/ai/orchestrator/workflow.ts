@@ -1,3 +1,4 @@
+import type { WorkflowProgress } from "@/types";
 import { runFacilitiesAgent } from "@/server/ai/agents/facilities.agent";
 import { runItAccessAgent } from "@/server/ai/agents/it-access.agent";
 import { runLearningAgent } from "@/server/ai/agents/learning.agent";
@@ -47,11 +48,17 @@ function hasFailedDependency(state: WorkflowState, step: AgentStep): AgentName |
 export async function executeWorkflowDag(
   state: WorkflowState,
   runners: Partial<Record<AgentName, AgentRunner>> = {},
+  onProgress?: (event: WorkflowProgress) => void,
 ): Promise<WorkflowState> {
   const activeRunners: Record<AgentName, AgentRunner> = {
     ...DEFAULT_RUNNERS,
     ...runners,
   };
+
+  function record(execution: NonNullable<WorkflowState["executions"][AgentName]>) {
+    state.executions[execution.agent] = execution;
+    onProgress?.({ type: "agent", agent: execution.agent, status: execution.status });
+  }
 
   const remaining = new Set<AgentName>(state.plan.map((step) => step.agent));
 
@@ -62,11 +69,11 @@ export async function executeWorkflowDag(
       if (!remaining.has(step.agent)) continue;
       const failedDep = hasFailedDependency(state, step);
       if (failedDep) {
-        state.executions[step.agent] = {
+        record({
           agent: step.agent,
           status: "SKIPPED",
           output: `Skipped because prerequisite agent ${failedDep} did not complete.`,
-        };
+        });
         remaining.delete(step.agent);
         skippedAny = true;
       }
@@ -83,11 +90,11 @@ export async function executeWorkflowDag(
     if (readySteps.length === 0) {
       // Safety guard against cyclic or unresolvable plans
       for (const agent of remaining) {
-        state.executions[agent] = {
+        record({
           agent,
           status: "SKIPPED",
           output: "Skipped due to unresolved workflow dependencies.",
-        };
+        });
       }
       break;
     }
@@ -97,37 +104,37 @@ export async function executeWorkflowDag(
       readySteps.map(async (step) => {
         remaining.delete(step.agent);
         const startedAt = new Date().toISOString();
-        state.executions[step.agent] = {
+        record({
           agent: step.agent,
           status: "RUNNING",
           output: "Executing…",
           startedAt,
-        };
+        });
 
         try {
           const context = buildAgentContext(state, step);
           const result = await activeRunners[step.agent](context);
           (state.agentOutputs as Record<string, unknown>)[step.agent] = result.data;
-          state.executions[step.agent] = {
+          record({
             agent: step.agent,
             status: result.status,
             output: result.output,
             startedAt,
             finishedAt: new Date().toISOString(),
             data: result.data as unknown as Record<string, unknown>,
-          };
+          });
         } catch (error) {
           const message =
             error instanceof Error ? error.message : "Agent execution failed.";
           state.errors.push({ agent: step.agent, message });
-          state.executions[step.agent] = {
+          record({
             agent: step.agent,
             status: "FAILED",
             output: `Failed: ${message}`,
             error: message,
             startedAt,
             finishedAt: new Date().toISOString(),
-          };
+          });
         }
       }),
     );

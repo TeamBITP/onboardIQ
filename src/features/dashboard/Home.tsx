@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter, useSearchParams } from "next/navigation";
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Footer } from "@/components/layout/Footer";
 import { Sidebar } from "@/components/layout/Sidebar";
 import { Topbar } from "@/components/layout/Topbar";
@@ -15,11 +15,15 @@ import { RequestModal } from "@/features/dashboard/components/RequestModal";
 import { Requests } from "@/features/dashboard/components/Requests";
 import { useAssistantChat } from "@/features/dashboard/hooks/useAssistantChat";
 import { useDashboardData } from "@/features/dashboard/hooks/useDashboardData";
+import { Onboarding } from "@/features/onboarding/Onboarding";
+import { ONBOARDING_REQUESTS, type OnboardingRequest } from "@/features/onboarding/checklist";
+import { useOnboardingProgress } from "@/features/onboarding/useOnboardingProgress";
 import { useAuth } from "@/hooks/use-session";
 import type { RequestFilter, Section } from "@/types";
 
 const SECTION_TO_PARAM: Record<Exclude<Section, "Chat">, string> = {
   Overview: "overview",
+  Onboarding: "onboarding",
   "AI assistant": "assistant",
   "My requests": "requests",
   Approvals: "approvals",
@@ -28,6 +32,7 @@ const SECTION_TO_PARAM: Record<Exclude<Section, "Chat">, string> = {
 
 const PARAM_TO_SECTION: Record<string, Section> = {
   overview: "Overview",
+  onboarding: "Onboarding",
   assistant: "AI assistant",
   requests: "My requests",
   approvals: "Approvals",
@@ -54,7 +59,9 @@ export function Home() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const [notice, setNotice] = useState("");
-  const [showRequestForm, setShowRequestForm] = useState(false);
+  const [requestForm, setRequestForm] = useState<"general" | OnboardingRequest | null>(null);
+  const [selectedRequestId, setSelectedRequestId] = useState<string>();
+  const progress = useOnboardingProgress(user?.username);
 
   const sectionParam = searchParams.get("section") ?? "overview";
   const rawSection = PARAM_TO_SECTION[sectionParam] ?? "Overview";
@@ -64,7 +71,8 @@ export function Home() {
     searchParams.get("filter") === "pending" ? "pending" : "all";
 
   const navigate = useCallback(
-    (nextSection: Section, nextFilter?: RequestFilter) => {
+    (nextSection: Section, nextFilter?: RequestFilter, requestId?: string) => {
+      setSelectedRequestId(requestId);
       const params = new URLSearchParams();
       if (nextSection !== "Overview") {
         const slug =
@@ -83,6 +91,7 @@ export function Home() {
   const handleUnauthorized = useCallback(
     (message: string) => {
       setUser(null);
+      setRequestForm(null);
       setAuthError(message);
     },
     [setAuthError, setUser],
@@ -104,7 +113,11 @@ export function Home() {
     onNotice: setNotice,
   });
 
-  const { messages, query, sending, setQuery, sendMessage } = useAssistantChat({
+  useEffect(() => {
+    if (user && section === "Onboarding") void refresh();
+  }, [refresh, section, user]);
+
+  const { messages, query, sending, progress: workflowProgress, setQuery, sendMessage } = useAssistantChat({
     onTaskCreated: refresh,
   });
 
@@ -120,7 +133,8 @@ export function Home() {
     try {
       await signOut();
       router.replace("/");
-      setShowRequestForm(false);
+      setSelectedRequestId(undefined);
+      setRequestForm(null);
       setNotice("");
     } catch (error) {
       setNotice(error instanceof Error ? error.message : "Could not sign out.");
@@ -133,13 +147,9 @@ export function Home() {
     category: string;
     location: string;
   }) {
-    try {
-      setShowRequestForm(false);
-      navigate("My requests", "all");
-      await createRequest(payload);
-    } catch (error) {
-      setNotice(error instanceof Error ? error.message : "Could not submit the request.");
-    }
+    await createRequest(payload);
+    setRequestForm(null);
+    if (requestForm === "general") navigate("My requests");
   }
 
   if (authLoading) {
@@ -196,8 +206,10 @@ export function Home() {
               displayName={user.username === "manager" ? "Manager" : "Utkarsh"}
               canCreateRequest={user.role === "user"}
               onChat={() => navigate("AI assistant")}
-              onRequest={() => setShowRequestForm(true)}
-              onViewTasks={() => navigate("My requests", "all")}
+              onRequest={() => setRequestForm("general")}
+              onViewTasks={() => navigate("My requests")}
+              progress={progress}
+              onViewOnboarding={() => navigate("Onboarding")}
               onViewApprovals={() =>
                 user.role === "manager"
                   ? navigate("Approvals")
@@ -207,15 +219,30 @@ export function Home() {
             />
           )}
 
+          {section === "Onboarding" && (
+            <Onboarding
+              username={user.username}
+              progress={progress}
+              tasks={tasks}
+              requestsLoading={loading}
+              canCreateRequest={user.role === "user"}
+              onRequest={setRequestForm}
+              onViewRequest={(id) => {
+                navigate("My requests", "all", id);
+              }}
+            />
+          )}
+
           {section === "AI assistant" && (
             <Assistant
               messages={messages}
               query={query}
               sending={sending}
+              progress={workflowProgress}
               canCreateRequest={user.role === "user"}
               onQueryChange={setQuery}
               onSend={(text) => void sendMessage(text)}
-              onRequest={() => setShowRequestForm(true)}
+              onRequest={() => setRequestForm("general")}
             />
           )}
 
@@ -227,7 +254,8 @@ export function Home() {
               canCreateRequest={user.role === "user"}
               canCompleteRequests={user.role === "user"}
               onFilterChange={(nextFilter) => navigate("My requests", nextFilter)}
-              onCreate={() => setShowRequestForm(true)}
+              selectedRequestId={selectedRequestId}
+              onCreate={() => setRequestForm("general")}
               onUpdate={(task, status) => void updateTask(task, status)}
             />
           )}
@@ -249,11 +277,13 @@ export function Home() {
         </div>
       </section>
 
-      <RequestModal
-        open={showRequestForm}
-        onClose={() => setShowRequestForm(false)}
-        onSubmit={handleCreateRequest}
-      />
+      {requestForm && (
+        <RequestModal
+          preset={requestForm === "general" ? undefined : ONBOARDING_REQUESTS[requestForm]}
+          onClose={() => setRequestForm(null)}
+          onSubmit={handleCreateRequest}
+        />
+      )}
     </main>
   );
 }

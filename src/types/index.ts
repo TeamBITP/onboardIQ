@@ -80,8 +80,20 @@ export type OrchestrationResult = {
 
 export type RequestFilter = "all" | "pending";
 
+export type WorkflowProgress =
+  | { type: "routing" }
+  | { type: "plan"; steps: AgentStep[] }
+  | { type: "agent"; agent: string; status: AgentExecution["status"] }
+  | { type: "summarizing" };
+
+export type WorkflowStreamEvent =
+  | WorkflowProgress
+  | { type: "result"; result: OrchestrationResult }
+  | { type: "error"; error: string };
+
 export type Section =
   | "Overview"
+  | "Onboarding"
   | "AI assistant"
   | "My requests"
   | "Approvals"

@@ -1,3 +1,4 @@
+import type { WorkflowProgress } from "@/types";
 import { randomUUID } from "node:crypto";
 import type { SessionUser } from "@/server/auth";
 import { routeRequest } from "@/server/ai/orchestrator/routing";
@@ -96,10 +97,14 @@ function buildFinalSummary(state: WorkflowState): string {
 export async function orchestrateOnboardingRequest(params: {
   prompt: string;
   user: SessionUser;
+  onProgress?: (event: WorkflowProgress) => void;
   customRunners?: Partial<Record<AgentName, AgentRunner>>;
 }): Promise<OrchestratorResponse> {
   const workflowId = `ONB-${randomUUID().slice(0, 8).toUpperCase()}`;
+  params.onProgress?.({ type: "routing" });
   const plan = await routeRequest(params.prompt);
+
+  params.onProgress?.({ type: "plan", steps: plan.steps });
 
   const state = createWorkflowState({
     workflowId,
@@ -111,7 +116,8 @@ export async function orchestrateOnboardingRequest(params: {
     requiresApproval: plan.requiresApproval,
   });
 
-  await executeWorkflowDag(state, params.customRunners);
+  await executeWorkflowDag(state, params.customRunners, params.onProgress);
+  params.onProgress?.({ type: "summarizing" });
   state.finalResponse = buildFinalSummary(state);
 
   const executions = plan.steps
