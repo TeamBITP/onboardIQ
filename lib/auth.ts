@@ -1,44 +1,20 @@
-import { createHash, createHmac, timingSafeEqual } from "node:crypto";
+import { createHash, randomBytes, scrypt as scryptCallback, timingSafeEqual } from "node:crypto";
+import { promisify } from "node:util";
 import type { NextRequest } from "next/server";
+import { prisma } from "@/lib/prisma";
 
 export const SESSION_COOKIE_NAME = "onboardiq_session";
 const SESSION_DURATION_SECONDS = 60 * 60 * 8;
+const scrypt = promisify(scryptCallback);
 
 export type SessionUser = {
-  username: "utkarsh" | "manager";
+  id: string;
+  username: string;
+  email: string;
   name: string;
   initials: string;
   role: "user" | "manager";
 };
-
-const users: Record<SessionUser["username"], SessionUser> = {
-  utkarsh: { username: "utkarsh", name: "Utkarsh Kumar", initials: "UK", role: "user" },
-  manager: { username: "manager", name: "Manager", initials: "MG", role: "manager" },
-};
-
-function findUser(username: string) {
-  if (username === "utkarsh") return users.utkarsh;
-  if (username === "manager") return users.manager;
-  return null;
-}
-
-export function getAuthConfigurationError() {
-  const secret = process.env.ONBOARDIQ_AUTH_SECRET;
-  const userPassword = process.env.ONBOARDIQ_USER_PASSWORD;
-  const managerPassword = process.env.ONBOARDIQ_MANAGER_PASSWORD;
-
-  if (
-    !secret ||
-    Buffer.byteLength(secret) < 32 ||
-    !userPassword ||
-    userPassword.length < 12 ||
-    !managerPassword ||
-    managerPassword.length < 12
-  ) {
-    return "Sign-in is not configured. Set ONBOARDIQ_AUTH_SECRET (at least 32 characters) and unique passwords of at least 12 characters in .env, then restart the app.";
-  }
-  return null;
-}
 
 function fixedTimeEqual(left: string, right: string) {
   const leftHash = createHash("sha256").update(left).digest();
@@ -46,60 +22,87 @@ function fixedTimeEqual(left: string, right: string) {
   return timingSafeEqual(leftHash, rightHash);
 }
 
-export function authenticate(username: string, password: string) {
-  const normalizedUsername = username.trim().toLowerCase();
-  const user = findUser(normalizedUsername);
-  const expectedPassword = normalizedUsername === "manager"
-    ? process.env.ONBOARDIQ_MANAGER_PASSWORD
-    : process.env.ONBOARDIQ_USER_PASSWORD;
-  const matches = fixedTimeEqual(password, expectedPassword ?? "");
-
-  return user && expectedPassword && matches ? user : null;
+export async function hashPassword(password: string) {
+  const salt = randomBytes(16).toString("hex");
+  const derivedKey = await scrypt(password, salt, 64) as Buffer;
+  return `scrypt:${salt}:${derivedKey.toString("hex")}`;
 }
 
-export function createSessionToken(user: SessionUser) {
-  const payload = Buffer.from(JSON.stringify({
+async function verifyPassword(password: string, storedHash: string) {
+  const [algorithm, salt, expectedHex] = storedHash.split(":");
+  if (algorithm !== "scrypt" || !salt || !expectedHex) return false;
+  const derivedKey = await scrypt(password, salt, 64) as Buffer;
+  return fixedTimeEqual(derivedKey.toString("hex"), expectedHex);
+}
+
+function toSessionUser(user: { id: string; username: string; email: string | null; name: string; role: string }): SessionUser | null {
+  if (user.role !== "user" && user.role !== "manager") return null;
+  if (!user.email) return null;
+  return {
+    id: user.id,
     username: user.username,
-    expiresAt: Math.floor(Date.now() / 1000) + SESSION_DURATION_SECONDS,
-  })).toString("base64url");
-  const signature = createHmac("sha256", process.env.ONBOARDIQ_AUTH_SECRET!)
-    .update(payload)
-    .digest("base64url");
-  return `${payload}.${signature}`;
+    email: user.email,
+    name: user.name,
+    initials: user.name.split(/\s+/).map((part) => part[0]).join("").slice(0, 2).toUpperCase(),
+    role: user.role,
+  };
 }
 
-export function getSession(request: NextRequest): SessionUser | null {
+export async function authenticate(email: string, password: string) {
+  const user = await prisma.user.findUnique({ where: { email: email.trim().toLowerCase() } });
+  if (!user || !user.isActive || !(await verifyPassword(password, user.passwordHash))) return null;
+  return toSessionUser(user);
+}
+
+export async function createUser(input: { email: string; name: string; password: string; role: "user" }) {
+  const email = input.email.trim().toLowerCase();
+  const baseUsername = email.split("@")[0].replace(/[^a-z0-9_]+/g, "").slice(0, 40) || "user";
+  let username = baseUsername;
+  let suffix = 1;
+  while (await prisma.user.findUnique({ where: { username } })) {
+    username = `${baseUsername}${suffix}`;
+    suffix += 1;
+  }
+  const user = await prisma.user.create({
+    data: { username, email, name: input.name.trim(), role: input.role, passwordHash: await hashPassword(input.password) },
+  });
+  return toSessionUser(user);
+}
+
+export async function createSessionToken(userId: string) {
+  const token = randomBytes(32).toString("base64url");
+  await prisma.authSession.create({
+    data: {
+      tokenHash: createHash("sha256").update(token).digest("hex"),
+      userId,
+      expiresAt: new Date(Date.now() + SESSION_DURATION_SECONDS * 1000),
+    },
+  });
+  return token;
+}
+
+function hashSessionToken(token: string) {
+  return createHash("sha256").update(token).digest("hex");
+}
+
+export async function getSession(request: NextRequest): Promise<SessionUser | null> {
   const token = request.cookies.get(SESSION_COOKIE_NAME)?.value;
-  const secret = process.env.ONBOARDIQ_AUTH_SECRET;
-  if (!token || !secret) return null;
+  if (!token) return null;
+  const session = await prisma.authSession.findUnique({
+    where: { tokenHash: hashSessionToken(token) },
+    include: { user: true },
+  });
+  if (!session || session.revokedAt || session.expiresAt <= new Date()) return null;
+  return toSessionUser(session.user);
+}
 
-  const [payload, signature, extra] = token.split(".");
-  if (!payload || !signature || extra) return null;
-
-  const expectedSignature = createHmac("sha256", secret).update(payload).digest();
-  const actualSignature = Buffer.from(signature, "base64url");
-  if (actualSignature.length !== expectedSignature.length || !timingSafeEqual(actualSignature, expectedSignature)) {
-    return null;
-  }
-
-  try {
-    const claims: unknown = JSON.parse(Buffer.from(payload, "base64url").toString("utf8"));
-    if (
-      typeof claims !== "object" ||
-      claims === null ||
-      !("username" in claims) ||
-      !("expiresAt" in claims) ||
-      typeof claims.username !== "string" ||
-      typeof claims.expiresAt !== "number" ||
-      claims.expiresAt <= Math.floor(Date.now() / 1000)
-    ) {
-      return null;
-    }
-
-    return findUser(claims.username);
-  } catch {
-    return null;
-  }
+export async function revokeSession(request: NextRequest) {
+  const token = request.cookies.get(SESSION_COOKIE_NAME)?.value;
+  if (!token) return;
+  await prisma.authSession.updateMany({
+    where: { tokenHash: hashSessionToken(token), revokedAt: null },
+    data: { revokedAt: new Date() },
+  });
 }
 
 export const sessionCookieOptions = {

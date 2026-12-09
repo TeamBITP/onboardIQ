@@ -132,8 +132,12 @@ export default function Home() {
   const [authLoading, setAuthLoading] = useState(true);
   const [authBusy, setAuthBusy] = useState(false);
   const [authError, setAuthError] = useState("");
-  const [loginUsername, setLoginUsername] = useState("utkarsh");
+  const [authMode, setAuthMode] = useState<"signin" | "signup">("signin");
+  const [loginEmail, setLoginEmail] = useState("");
   const [loginPassword, setLoginPassword] = useState("");
+  const [signupName, setSignupName] = useState("");
+  const [signupEmail, setSignupEmail] = useState("");
+  const [signupPassword, setSignupPassword] = useState("");
   const [section, setSection] = useState<Section>("Overview");
   const [tasks, setTasks] = useState<Task[]>([]);
   const [knowledge, setKnowledge] = useState<KnowledgeItem[]>([]);
@@ -214,7 +218,7 @@ export default function Home() {
       const response = await fetch("/api/auth/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ username: loginUsername, password: loginPassword }),
+        body: JSON.stringify({ email: loginEmail, password: loginPassword }),
       });
       const data = await response.json() as { user?: SessionUser; error?: string };
       if (!response.ok || !data.user) throw new Error(data.error ?? "Sign-in failed.");
@@ -223,6 +227,28 @@ export default function Home() {
       setSection("Overview");
     } catch (error) {
       setAuthError(error instanceof Error ? error.message : "Sign-in failed.");
+    } finally {
+      setAuthBusy(false);
+    }
+  }
+
+  async function signUp(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setAuthBusy(true);
+    setAuthError("");
+    try {
+      const response = await fetch("/api/auth/signup", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: signupName, email: signupEmail, password: signupPassword }),
+      });
+      const data = await response.json() as { user?: SessionUser; error?: string };
+      if (!response.ok || !data.user) throw new Error(data.error ?? "Sign-up failed.");
+      setUser(data.user);
+      setSignupPassword("");
+      setSection("Overview");
+    } catch (error) {
+      setAuthError(error instanceof Error ? error.message : "Sign-up failed.");
     } finally {
       setAuthBusy(false);
     }
@@ -259,13 +285,17 @@ export default function Home() {
   if (!user) {
     return (
       <LoginScreen
-        username={loginUsername}
-        password={loginPassword}
+        mode={authMode}
+        email={authMode === "signin" ? loginEmail : signupEmail}
+        name={signupName}
+        password={authMode === "signin" ? loginPassword : signupPassword}
         error={authError}
         busy={authBusy}
-        onUsernameChange={setLoginUsername}
-        onPasswordChange={setLoginPassword}
-        onSubmit={signIn}
+        onEmailChange={authMode === "signin" ? setLoginEmail : setSignupEmail}
+        onNameChange={setSignupName}
+        onPasswordChange={authMode === "signin" ? setLoginPassword : setSignupPassword}
+        onModeChange={(mode) => { setAuthMode(mode); setAuthError(""); }}
+        onSubmit={authMode === "signin" ? signIn : signUp}
       />
     );
   }
@@ -474,20 +504,28 @@ export default function Home() {
 }
 
 function LoginScreen({
-  username,
+  mode,
+  email,
+  name,
   password,
   error,
   busy,
-  onUsernameChange,
+  onEmailChange,
+  onNameChange,
   onPasswordChange,
+  onModeChange,
   onSubmit,
 }: {
-  username: string;
+  mode: "signin" | "signup";
+  email: string;
+  name: string;
   password: string;
   error: string;
   busy: boolean;
-  onUsernameChange: (value: string) => void;
+  onEmailChange: (value: string) => void;
+  onNameChange: (value: string) => void;
   onPasswordChange: (value: string) => void;
+  onModeChange: (mode: "signin" | "signup") => void;
   onSubmit: (event: FormEvent<HTMLFormElement>) => void;
 }) {
   return (
@@ -498,18 +536,23 @@ function LoginScreen({
       </a>
       <form className="auth-card" onSubmit={onSubmit}>
         <span className="eyebrow">SECURE WORKSPACE</span>
-        <h1>Sign in to OnboardIQ</h1>
-        <p>Use your Utkarsh or manager account to continue.</p>
+        <h1>{mode === "signin" ? "Sign in to OnboardIQ" : "Create your account"}</h1>
+        <p>{mode === "signin" ? "Use your email and password to continue." : "Create an employee account to start your onboarding journey."}</p>
         {error && <div className="auth-error" role="alert">{error}</div>}
+        {mode === "signup" && <label>
+          Full name
+          <input name="name" autoComplete="name" required value={name} onChange={(event) => onNameChange(event.target.value)} />
+        </label>}
         <label>
-          Username
+          Email
           <input
-            name="username"
-            autoComplete="username"
+            name="email"
+            type="email"
+            autoComplete="email"
             autoCapitalize="none"
             required
-            value={username}
-            onChange={(event) => onUsernameChange(event.target.value)}
+            value={email}
+            onChange={(event) => onEmailChange(event.target.value)}
           />
         </label>
         <label>
@@ -524,9 +567,9 @@ function LoginScreen({
           />
         </label>
         <button className="primary-button full-button" type="submit" disabled={busy}>
-          {busy ? "Signing in…" : "Sign in"}
+          {busy ? (mode === "signin" ? "Signing in…" : "Creating account…") : (mode === "signin" ? "Sign in" : "Create account")}
         </button>
-        <p className="auth-help">Accounts: <strong>utkarsh</strong> and <strong>manager</strong>. Configure their passwords in the local .env file.</p>
+        <p className="auth-help">{mode === "signin" ? <>New here? <button type="button" className="text-button" onClick={() => onModeChange("signup")}>Create an account</button></> : <>Already registered? <button type="button" className="text-button" onClick={() => onModeChange("signin")}>Sign in</button></>}</p>
       </form>
     </main>
   );

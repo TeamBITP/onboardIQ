@@ -4,7 +4,7 @@ import { getSession } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 
 export async function POST(request: NextRequest) {
-  if (!getSession(request)) {
+  if (!(await getSession(request))) {
     return NextResponse.json({ error: "Sign in to search onboarding guidance." }, { status: 401 });
   }
 

@@ -884,6 +884,7 @@ body { font-size: 14px; }
 }
 .auth-card .primary-button { margin-top: 5px; }
 .auth-help { margin: 17px 0 0; font-size: 10px !important; }
+.text-button { border: 0; padding: 0; color: #145eb9; background: transparent; font: inherit; font-weight: 700; cursor: pointer; }
 .auth-error {
   margin: 16px 0;
   padding: 10px 12px;

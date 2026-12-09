@@ -1,6 +1,6 @@
 # OnboardIQ
 
-A local-first onboarding companion prototype based on the Team BIT proposal. It includes a Next.js/TypeScript UI, structured SQLite data via Prisma, local search/chat, request tracking, a human approval queue, and an activity log.
+A local-first onboarding companion prototype based on the Team BIT proposal. It includes a Next.js/TypeScript UI, structured PostgreSQL data via Prisma, local search/chat, request tracking, a human approval queue, and an activity log.
 
 ## Run locally
 
@@ -9,7 +9,7 @@ Requirements: Node.js 20.9 or newer and npm.
 ```powershell
 npm install
 Copy-Item .env.example .env
-# Set ONBOARDIQ_AUTH_SECRET and unique ONBOARDIQ_USER_PASSWORD / ONBOARDIQ_MANAGER_PASSWORD values in .env.
+# Set unique ONBOARDIQ_USER_PASSWORD / ONBOARDIQ_MANAGER_PASSWORD values in .env before running `npm run db:seed-users`.
 # Optionally add GEMINI_API_KEY; never use a NEXT_PUBLIC_ variable for secrets.
 # For manager email notifications, configure the Gmail values described below.
 npm run db:generate
@@ -18,8 +18,8 @@ npm run db:seed
 npm run dev
 ```
 
-Open `http://localhost:3000`. SQLite data is stored in `prisma/dev.db`.
-Sign in as `utkarsh` for the new-joiner account or `manager` for approvals. Passwords and the session-signing secret must be set locally in `.env`; use unique passwords of at least 12 characters and an auth secret of at least 32 characters.
+Open `http://localhost:3000`. PostgreSQL connection details are supplied through `DATABASE_URL` in `.env`.
+Run `npm run db:seed-users` once to store the employee and manager accounts in the database. Sign in as `utkarsh` for the employee account or `manager` for approvals. Passwords are hashed before storage, and login sessions are stored as revocable database records.
 
 ## Data and scope
 
@@ -30,7 +30,7 @@ Sign in as `utkarsh` for the new-joiner account or `manager` for approvals. Pass
 - When a request is submitted, the app saves it locally and attempts to email the configured manager Gmail address. The manager still reviews and approves it in the app; no Wipro email, HR, IT, transport, or access system is contacted.
 - Gmail notifications are optional. Set `GMAIL_USER` to the sending Gmail address, `GMAIL_APP_PASSWORD` to a Gmail App Password, `ONBOARDIQ_USER_EMAIL` to the user's reply-to address, and `ONBOARDIQ_MANAGER_EMAIL` to the manager recipient in `.env`. Optionally set `ONBOARDIQ_APP_URL` for the review link. If email is not configured or delivery fails, the request remains saved and the app reports that the notification was not sent.
 - To create a Gmail App Password, enable 2-Step Verification on the sending Google account and create an App Password in its Google Account security settings. Store it only in the ignored local `.env`, never in chat, source control, or a `NEXT_PUBLIC_` variable. Restart the app after changing `.env`.
-- Search first finds relevant structured SQLite records, then asks Gemini's stateless Interactions API to draft a grounded answer using only those records. The query and matched records are sent to Google's Gemini API; keep employee personal or confidential data out of this prototype.
+- Search first finds relevant structured PostgreSQL records, then asks Gemini's stateless Interactions API to draft a grounded answer using only those records. The query and matched records are sent to Google's Gemini API; keep employee personal or confidential data out of this prototype.
 - `GEMINI_API_KEY` is read server-side only. Set it in `.env`, optionally set `GEMINI_MODEL`, and restart the server. If the key is missing or Gemini fails, the assistant reports an explicit error instead of silently switching to a non-AI answer.
 - The manager account is the only account allowed to approve or decline requests; the Utkarsh account can submit requests and mark approved requests complete. This local prototype is not a substitute for production identity, authorization, privacy review, or deployment security controls.
 
@@ -39,7 +39,7 @@ Sign in as `utkarsh` for the new-joiner account or `manager` for approvals. Pass
 - Overview with progress, request counts, and activity.
 - Assistant that searches local approved/demo records and shows its sources.
 - Separate AI assistant page for onboarding guidance and a dedicated team Chat page for employee–manager messages.
-- Dedicated **Chat** sidebar page with a shared employee–manager room, local SQLite message history, message search, and role filters. The current demo room is shared by the configured Utkarsh and Manager accounts.
+- Dedicated **Chat** sidebar page with a shared employee–manager room, PostgreSQL message history, message search, and role filters. The current demo room is shared by the configured Utkarsh and Manager accounts.
 - Local request creation and status tracking.
 - Password sign-in for the Utkarsh and manager roles, with manager-only approval and rejection transitions recorded as activity.
 - Searchable-by-chat structured knowledge records.

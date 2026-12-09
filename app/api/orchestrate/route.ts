@@ -119,7 +119,7 @@ function fallbackDecision(prompt: string): OrchestrationDecision {
   return {
     intent,
     agents,
-    requiresApproval: intent === "REQUEST_ACCESS" || intent === "SUBMIT_REQUEST",
+    requiresApproval: intent === "REQUEST_ACCESS",
     summary: "The request was routed using the local onboarding workflow rules.",
     steps: buildSteps(intent, agents),
   };
@@ -196,7 +196,7 @@ async function executeAgents(workflowId: string, prompt: string, decision: Orche
 }
 
 export async function POST(request: NextRequest) {
-  const session = getSession(request);
+  const session = await getSession(request);
   if (!session) return NextResponse.json({ error: "Sign in to use the orchestrator." }, { status: 401 });
   if (session.role !== "user") return NextResponse.json({ error: "Only an employee can start an onboarding workflow." }, { status: 403 });
 

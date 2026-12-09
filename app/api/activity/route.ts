@@ -3,7 +3,7 @@ import { getSession } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 
 export async function GET(request: NextRequest) {
-  if (!getSession(request)) {
+  if (!(await getSession(request))) {
     return NextResponse.json({ error: "Sign in to view activity." }, { status: 401 });
   }
 
