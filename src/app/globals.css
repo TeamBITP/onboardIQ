@@ -1,37 +1,47 @@
-@import url("https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap");
 @import "tailwindcss";
 
 @theme {
-  --color-background: #f8f8fb;
-  --color-foreground: #20233a;
+  --color-background: #f8fafc;
+  --color-foreground: #14243d;
   --color-card: #ffffff;
-  --color-card-foreground: #20233a;
-  --color-primary: #6d5bd0;
+  --color-card-foreground: #14243d;
+  --color-primary: #1769d2;
   --color-primary-foreground: #ffffff;
-  --color-secondary: #f1efff;
-  --color-secondary-foreground: #5543b6;
-  --color-muted: #f4f3f9;
-  --color-muted-foreground: #85889c;
-  --color-accent: #f1efff;
-  --color-accent-foreground: #5543b6;
-  --color-border: #ececf2;
-  --color-input: #dedaf3;
-  --color-ring: #bfb5ff;
-  --color-destructive: #b4233b;
+  --color-secondary: #eaf2ff;
+  --color-secondary-foreground: #1769d2;
+  --color-muted: #f1f5f9;
+  --color-muted-foreground: #64748b;
+  --color-accent: #e6fffb;
+  --color-accent-foreground: #0d9488;
+  --color-border: #e2e8f0;
+  --color-input: #cbd5e1;
+  --color-ring: #1769d2;
+  --color-destructive: #dc4444;
   --color-destructive-foreground: #ffffff;
-  --font-sans: "DM Sans", "Segoe UI", sans-serif;
-  --font-heading: Manrope, "Segoe UI", sans-serif;
+  --color-brand-blue: #1769d2;
+  --color-brand-teal: #0d9488;
+  --color-success: #16a34a;
+  --color-warning: #d97706;
+  --color-error: #dc4444;
+  --color-neutral: #64748b;
+  --font-sans: var(--font-geist-sans), Inter, sans-serif;
+  --font-heading: var(--font-geist-sans), Inter, sans-serif;
+  --font-mono: var(--font-geist-mono), monospace;
 }
 
 :root {
-  --ink: #20233a;
-  --muted: #85889c;
-  --line: #ececf2;
-  --purple: #6d5bd0;
-  --purple-dark: #5543b6;
-  --canvas: #f8f8fb;
+  --ink: #14243d;
+  --muted: #64748b;
+  --line: #e2e8f0;
+  --purple: #1769d2;
+  --purple-dark: #1458b0;
+  --canvas: #f8fafc;
   --surface: #fff;
-  --green: #23896d;
+  --green: #16a34a;
+  --blue: #1769d2;
+  --teal: #0d9488;
+  --warning: #d97706;
+  --error: #dc4444;
 }
 
 * { box-sizing: border-box; }
@@ -40,14 +50,14 @@ body {
   margin: 0;
   background: var(--canvas);
   color: var(--ink);
-  font-family: "DM Sans", "Segoe UI", sans-serif;
+  font-family: var(--font-geist-sans), Inter, sans-serif;
   font-size: 13px;
   -webkit-font-smoothing: antialiased;
 }
 button, input, textarea, select { font: inherit; }
 button { color: inherit; cursor: pointer; }
 button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible {
-  outline: 3px solid #bfb5ff;
+  outline: 3px solid #1769d2;
   outline-offset: 2px;
 }
 .app-shell { display: flex; min-height: 100vh; }
@@ -207,7 +217,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
 .welcome-row, .section-title-row, .page-heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
 .welcome-row { margin: 2px 0 24px; }
 h1, h2, h3, p { margin-top: 0; }
-h1, h2, h3 { font-family: Manrope, "Segoe UI", sans-serif; }
+h1, h2, h3 { font-family: var(--font-geist-sans), Inter, sans-serif; }
 .welcome-row h1, .page-heading h1 { margin: 7px 0 5px; font-size: clamp(24px, 3vw, 30px); letter-spacing: -1.2px; line-height: 1.3; }
 .welcome-row p, .page-heading p { margin: 0; color: #85879a; font-size: 12px; }
 .wave { color: #eab759; font-size: 19px; vertical-align: 2px; }
@@ -466,14 +476,14 @@ h1, h2, h3 { font-family: Manrope, "Segoe UI", sans-serif; }
 
 /* Higher-contrast enterprise palette */
 :root {
-  --ink: #17243b;
+  --ink: #14243d;
   --muted: #64748b;
   --line: #e2e8f0;
-  --purple: #1769e0;
-  --purple-dark: #1056bd;
-  --canvas: #f3f6fb;
+  --purple: #1769d2;
+  --purple-dark: #1458b0;
+  --canvas: #f8fafc;
   --surface: #fff;
-  --green: #07866e;
+  --green: #16a34a;
 }
 
 body { font-size: 14px; }
@@ -511,7 +521,7 @@ body { font-size: 14px; }
 .profile { border-color: #ffffff20; }
 .avatar, .top-avatar {
   color: #fff;
-  background: linear-gradient(145deg, #168f94, #1769e0);
+  background: linear-gradient(145deg, #0d9488, #1769d2);
 }
 .main-area { background: var(--canvas); }
 .topbar {
@@ -527,7 +537,7 @@ body { font-size: 14px; }
   border-color: #bde9df;
   background: #eaf9f5;
 }
-.demo-pill > span, .online-tag > span { background: #0eaa84; }
+.demo-pill > span, .online-tag > span { background: #16a34a; }
 .welcome-row { margin-bottom: 27px; }
 .welcome-row h1, .page-heading h1 {
   color: #152744;
@@ -540,8 +550,8 @@ body { font-size: 14px; }
 .outline-button { color: #175cba; border-color: #c9d8eb; }
 .outline-button:hover { background: #edf5ff; border-color: #9ebbe0; }
 .primary-button {
-  border-color: #1769e0;
-  background: linear-gradient(110deg, #1769e0, #168da4);
+  border-color: #1769d2;
+  background: linear-gradient(110deg, #1769d2, #0d9488);
   box-shadow: 0 5px 14px #1769e029;
 }
 .primary-button:hover { background: linear-gradient(110deg, #1056bd, #11788d); }
@@ -565,7 +575,7 @@ body { font-size: 14px; }
   inset: 0 0 auto;
   height: 3px;
   border-radius: 12px 12px 0 0;
-  background: linear-gradient(90deg, #1769e0, #20b6a0);
+  background: linear-gradient(90deg, #1769d2, #0d9488);
   content: "";
 }
 .stat-icon, .panel-icon { width: 36px; height: 36px; border-radius: 10px; }
@@ -598,7 +608,7 @@ body { font-size: 14px; }
   min-height: 39px;
   padding: 0 13px;
   border-radius: 8px;
-  background: linear-gradient(105deg, #1769e0, #128b9b);
+  background: linear-gradient(105deg, #1769d2, #0d9488);
   font-size: 11px;
 }
 .assistant-cta:hover { background: linear-gradient(105deg, #1056bd, #087584); }
@@ -615,7 +625,7 @@ body { font-size: 14px; }
 .progress-summary { color: #1769c2; font-size: 11px; }
 .progress-summary strong { font-size: 18px; }
 .progress-track { height: 7px; background: #e7edf5; }
-.progress-track span { background: linear-gradient(90deg, #1769e0, #1cb99b); }
+.progress-track span { background: linear-gradient(90deg, #1769d2, #0d9488); }
 .checklist { gap: 12px; }
 .checklist-item { color: #4e6078; font-size: 10px; }
 .checklist-item small { color: #12806c; font-size: 8px; }
@@ -643,7 +653,7 @@ body { font-size: 14px; }
 .chat-safe { color: #087a62; font-size: 10px; }
 .messages { padding: 23px 21px 12px; }
 .message-bubble { color: #40536d; background: #f0f5fb; font-size: 12px; }
-.message-row.user .message-bubble { background: linear-gradient(110deg, #1769e0, #14839f); }
+.message-row.user .message-bubble { background: linear-gradient(110deg, #1769d2, #0d9488); }
 .source-card { border-color: #e2e8f0; border-radius: 9px; }
 .source-card strong { color: #293d59; font-size: 11px; }
 .source-card span { color: #718198; font-size: 10px; }
@@ -663,7 +673,7 @@ body { font-size: 14px; }
 .inline-request { color: #64748b; font-size: 11px; }
 .inline-request strong { color: #1769c2; }
 .filter-row { border-color: #e1e8f1; color: #6f8097; font-size: 11px; }
-.filter-row .filter-active { color: #1769c2; border-color: #1769e0; }
+.filter-row .filter-active { color: #1769d2; border-color: #1769d2; }
 .request-list.panel { border-radius: 12px; }
 .request-row { border-color: #e9eef4; }
 .request-icon { color: #1769d2; background: #eaf2ff; border-radius: 10px; }
@@ -771,7 +781,7 @@ body { font-size: 14px; }
 .team-chat-compose { display: flex; gap: 8px; padding-top: 10px; border-top: 1px solid #edf1f6; }
 .team-chat-compose input { min-width: 0; flex: 1; height: 40px; padding: 0 12px; border: 1px solid #d9e2ed; border-radius: 9px; outline: 0; color: #253750; background: #fff; font: inherit; font-size: 12px; }
 .team-chat-compose input:focus { border-color: #80aee0; box-shadow: 0 0 0 3px #eaf3ff; }
-.team-chat-compose button { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-width: 90px; padding: 0 12px; border: 0; border-radius: 9px; color: #fff; background: linear-gradient(110deg, #1769e0, #14839f); font-size: 11px; font-weight: 700; }
+.team-chat-compose button { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-width: 90px; padding: 0 12px; border: 0; border-radius: 9px; color: #fff; background: linear-gradient(110deg, #1769d2, #0d9488); font-size: 11px; font-weight: 700; }
 .team-chat-compose button:disabled { cursor: not-allowed; opacity: .5; }
 
 @media (max-width: 720px) {
