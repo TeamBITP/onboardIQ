@@ -3,7 +3,7 @@ import { getSession } from "@/server/auth";
 import { orchestrateOnboardingRequest } from "@/server/ai/orchestrator/orchestrator";
 
 export async function POST(request: NextRequest) {
-  const session = getSession(request);
+  const session = await getSession(request);
   if (!session) {
     return NextResponse.json({ error: "Sign in to use the orchestrator." }, { status: 401 });
   }
