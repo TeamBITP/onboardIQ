@@ -33,6 +33,7 @@ export interface WorkflowState {
   requiresApproval: boolean;
   status: WorkflowStatus;
   finalResponse: string;
+  clarificationPrompt?: string;
 }
 
 export function createWorkflowState(params: {
@@ -43,6 +44,7 @@ export function createWorkflowState(params: {
   selectedAgents: AgentName[];
   plan: AgentStep[];
   requiresApproval: boolean;
+  clarificationPrompt?: string;
 }): WorkflowState {
   const executions: Partial<Record<AgentName, AgentExecutionRecord>> = {};
   for (const step of params.plan) {
@@ -70,6 +72,7 @@ export function createWorkflowState(params: {
     requiresApproval: params.requiresApproval,
     status: "COMPLETED",
     finalResponse: "",
+    ...(params.clarificationPrompt ? { clarificationPrompt: params.clarificationPrompt } : {}),
   };
 }
 

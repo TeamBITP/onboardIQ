@@ -41,10 +41,11 @@ const CODE_DEFINED_RECORDS: readonly KnowledgeRecord[] = [
 
 const SYNONYM_GROUPS: readonly (readonly string[])[] = [
   ["laptop", "notebook", "machine", "device", "computer"],
-  ["wifi", "vpn", "network", "internet", "connectivity"],
-  ["pickup", "collect", "collection", "walk", "center", "tower", "ground"],
+  ["wifi", "vpn", "network", "internet", "connectivity", "connecting", "connect", "connection", "offline"],
+  ["pickup", "collect", "collection", "walk", "center", "ground"],
   ["setup", "configure", "signin", "login", "first"],
   ["damaged", "broken", "lost", "stolen", "delayed", "unassigned", "missing"],
+  ["cab", "transport", "transportation", "shuttle"],
 ];
 
 function expandTerms(terms: string[]): string[] {
@@ -172,21 +173,72 @@ export async function listKnowledgeDirectory(): Promise<KnowledgeRecord[]> {
   );
 }
 
-/**
- * Searches the onboarding KnowledgeItem table merged with code-defined demo records
- * using stopword-filtered, synonym-expanded, word-boundary weighted matching.
- */
-export async function searchKnowledgeBase({
-  query,
-  categoryFilter,
-  strictCategory,
-  limit = 3,
-}: KnowledgeSearchOptions): Promise<KnowledgeRecord[]> {
-  const allItems = await listKnowledgeDirectory();
+type QueryAttribute = "fee" | "timing" | "deadline" | "location" | "eligibility";
 
-  const items = strictCategory
-    ? allItems.filter((item) => item.category === strictCategory)
-    : allItems;
+function detectRequestedAttributes(query: string): QueryAttribute[] {
+  const attrs: QueryAttribute[] = [];
+  if (/\b(fee|fees|cost|costs|price|pricing|charge|charges|payment|deposit)\b/i.test(query)) {
+    attrs.push("fee");
+  }
+  if (
+    /\b(timing|timings|hours|working\s+hours|office\s+hours|schedule|schedules|shift\s+time|opening|closing)\b/i.test(
+      query,
+    )
+  ) {
+    attrs.push("timing");
+  }
+  if (/\b(deadline|deadlines|due\s+date|due\s+dates|last\s+date|cutoff)\b/i.test(query)) {
+    attrs.push("deadline");
+  }
+  if (/\b(where|location|locations|floor|tower|building|address|desk|center|centre)\b/i.test(query)) {
+    attrs.push("location");
+  }
+  if (/\b(eligible|eligibility|prerequisite|prerequisites|requirement|requirements)\b/i.test(query)) {
+    attrs.push("eligibility");
+  }
+  return attrs;
+}
+
+function recordSupportsAttribute(record: KnowledgeRecord, attr: QueryAttribute): boolean {
+  const text = `${record.title} ${record.location} ${record.body}`;
+  switch (attr) {
+    case "fee":
+      return /(?:[$€£₹]|rs\.?|inr|usd)\s*\d+(?:[.,]\d+)?|\b\d+(?:[.,]\d+)?\s*(?:dollars|rupees|inr|usd)\b|\b(?:free\s+of\s+charge|no\s+fee|no\s+cost|no\s+charge|complimentary)\b/i.test(
+        text,
+      );
+    case "timing":
+      return /\b\d{1,2}(?::\d{2})?\s*(?:am|pm)\b|\b\d{1,2}:\d{2}\b|\b(?:mon|tue|wed|thu|fri|sat|sun)[a-z]*\s*[-–to]+\s*(?:mon|tue|wed|thu|fri|sat|sun)/i.test(
+        text,
+      );
+    case "deadline":
+      return /\b(?:\d+\s+(?:business\s+|working\s+)?(?:minutes?|hours?|days?|weeks?|months?)|within\s+\d+|by\s+\d{1,2}\b)/i.test(
+        text,
+      );
+    case "location":
+      return /\b(tower\s+[a-z0-9]+|floor|center|centre|kodathi|bengaluru|location|desk|building)\b/i.test(
+        text,
+      );
+    case "eligibility":
+      return /\b(eligible|eligibility|prerequisite|include\s+the\s+application|business\s+justification|approver|mandatory|required)\b/i.test(
+        text,
+      );
+  }
+}
+
+function scoreAndFilterRecords(
+  query: string,
+  candidates: readonly KnowledgeRecord[],
+  categoryFilter?: string,
+): KnowledgeRecord[] {
+  const requestedAttributes = detectRequestedAttributes(query);
+  const towerMatch = query.match(/\btower\s+([a-z]*\d+[a-z0-9]*|[a-z])\b/i);
+  const requestedTower = towerMatch ? `tower ${towerMatch[1].toLowerCase()}` : null;
+
+  const items = candidates.filter((item) => {
+    if (!requestedTower) return true;
+    const haystack = `${item.title} ${item.location} ${item.body}`.toLowerCase();
+    return haystack.includes(requestedTower);
+  });
 
   const baseTerms = Array.from(tokenize(query)).filter((term) => !STOPWORDS.has(term));
   if (baseTerms.length === 0) {
@@ -202,10 +254,23 @@ export async function searchKnowledgeBase({
       const bodyTokens = tokenize(`${item.location} ${item.body}`);
 
       let score = 0;
+      let titleMatches = 0;
+      let nonCategoryBodyMatches = 0;
+
       for (const term of terms) {
-        if (titleTokens.has(term)) score += 3;
-        if (categoryTokens.has(term)) score += 2;
-        if (bodyTokens.has(term)) score += 1;
+        if (titleTokens.has(term)) {
+          score += 3;
+          titleMatches += 1;
+        }
+        if (categoryTokens.has(term)) {
+          score += 2;
+        }
+        if (bodyTokens.has(term)) {
+          score += 1;
+          if (!categoryTokens.has(term)) {
+            nonCategoryBodyMatches += 1;
+          }
+        }
       }
 
       if (
@@ -216,16 +281,66 @@ export async function searchKnowledgeBase({
         score += 1;
       }
 
-      return { item, score };
+      return { item, score, titleMatches, nonCategoryBodyMatches };
     })
     .filter(({ score }) => score > 0)
     .sort((left, right) => right.score - left.score);
+
+  const categoriesWithTitleMatch = new Set(
+    scored
+      .filter(({ titleMatches }) => titleMatches > 0)
+      .map(({ item }) => item.category),
+  );
 
   const topScore = scored[0]?.score ?? 0;
   const minScore = topScore >= 3 ? Math.ceil(topScore * 0.4) : 1;
 
   return scored
-    .filter(({ score }) => score >= minScore)
-    .slice(0, limit)
+    .filter(({ score, item, titleMatches, nonCategoryBodyMatches }) => {
+      if (score < minScore) return false;
+      // When a category already has a title-matched record, suppress incidental
+      // matches in that category that only overlap on a single non-category body term.
+      if (
+        categoriesWithTitleMatch.has(item.category) &&
+        titleMatches === 0 &&
+        nonCategoryBodyMatches < 2
+      ) {
+        return false;
+      }
+      if (requestedAttributes.length === 0) return true;
+      return requestedAttributes.every((attr) => recordSupportsAttribute(item, attr));
+    })
     .map(({ item }) => item);
+}
+
+/**
+ * Reuses the knowledge-base relevance and attribute checks to narrow an existing
+ * set of candidate records for deterministic agent fallbacks.
+ */
+export function selectRelevantRecordsForQuery(
+  query: string,
+  records: readonly KnowledgeRecord[],
+): KnowledgeRecord[] {
+  const relevant = scoreAndFilterRecords(query, records);
+  if (relevant.length > 0) return relevant;
+  return records.length > 0 ? [records[0]] : [];
+}
+
+/**
+ * Searches the onboarding KnowledgeItem table merged with code-defined demo records
+ * using stopword-filtered, synonym-expanded, word-boundary weighted matching,
+ * plus attribute-evidence filtering when the query asks for a specific attribute.
+ */
+export async function searchKnowledgeBase({
+  query,
+  categoryFilter,
+  strictCategory,
+  limit = 3,
+}: KnowledgeSearchOptions): Promise<KnowledgeRecord[]> {
+  const allItems = await listKnowledgeDirectory();
+  const candidates = strictCategory
+    ? allItems.filter((item) => item.category === strictCategory)
+    : allItems;
+
+  return scoreAndFilterRecords(query, candidates, categoryFilter).slice(0, limit);
 }

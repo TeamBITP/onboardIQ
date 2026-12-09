@@ -12,6 +12,7 @@ import {
 } from "@/server/ai/schemas/agent.schema";
 import { createAgentTools } from "@/server/ai/tools/agent-tools";
 import { runAgentWithTools, type GenerateContentFn } from "@/server/ai/tools/gemini";
+import { selectRelevantRecordsForQuery } from "@/server/ai/tools/knowledge-search";
 
 const LEARNING_SYSTEM_PROMPT = [
   "You are the OnboardIQ LEARNING Agent.",
@@ -22,6 +23,79 @@ const LEARNING_SYSTEM_PROMPT = [
   "Return JSON only in this exact shape:",
   '{"recommendedCourses":["string"],"checklist":["string"],"guidance":"string"}',
 ].join(" ");
+
+const GENERIC_LEARNING_TERMS = new Set([
+  "new",
+  "joiner",
+  "onboarding",
+  "mandatory",
+  "general",
+  "all",
+  "the",
+  "my",
+  "some",
+  "any",
+  "me",
+  "about",
+  "for",
+  "of",
+  "on",
+  "show",
+  "recommend",
+  "need",
+  "want",
+  "information",
+  "info",
+  "details",
+  "checklist",
+  "training",
+  "course",
+  "courses",
+  "learning",
+  "and",
+]);
+
+function extractRequestedLearningTopic(prompt: string): string | null {
+  const matches = prompt.matchAll(
+    /\b([a-z0-9+#.-]+(?:\s+[a-z0-9+#.-]+)?)\s+(?:training|courses?|learning|curriculum|track|path|modules?)\b/gi,
+  );
+  for (const match of matches) {
+    if (!match[1]) continue;
+    const words = match[1]
+      .trim()
+      .toLowerCase()
+      .split(/\s+/)
+      .filter((w) => !GENERIC_LEARNING_TERMS.has(w));
+    if (words.length > 0) {
+      return words.join(" ");
+    }
+  }
+  return null;
+}
+
+function recordsMentionTopic(records: readonly KnowledgeRecord[], topic: string): boolean {
+  const lowerTopic = topic.toLowerCase();
+  return records.some((r) => `${r.title} ${r.body}`.toLowerCase().includes(lowerTopic));
+}
+
+function formatLearningGuidance(
+  prompt: string,
+  records: readonly KnowledgeRecord[],
+  baseGuidance: string,
+  verificationStatuses: readonly ("demo" | "unverified" | "unknown")[],
+): { guidance: string; topicMissing: boolean } {
+  const requestedTopic = extractRequestedLearningTopic(prompt);
+  if (!requestedTopic || recordsMentionTopic(records, requestedTopic)) {
+    return { guidance: baseGuidance, topicMissing: false };
+  }
+  const sourceLabel = verificationStatuses.includes("demo")
+    ? "demo placeholder"
+    : "local record";
+  return {
+    topicMissing: true,
+    guidance: `No ${requestedTopic}-specific courses were found in the available local records. General onboarding guidance (${sourceLabel}): ${records[0].body}`,
+  };
+}
 
 function collectLearningRecords(
   upstream: KnowledgeRecord[],
@@ -66,13 +140,20 @@ export async function runLearningAgent(
     const primary = upstreamLearningRecords[0];
     const verificationStatus = computeVerificationStatus(upstreamLearningRecords);
     const verificationStatuses = collectVerificationStatuses(upstreamLearningRecords);
+    const { guidance } = formatLearningGuidance(
+      context.userMessage,
+      upstreamLearningRecords,
+      primary.body,
+      verificationStatuses,
+    );
     const data: LearningAgentOutput = {
       recommendedCourses: [],
       checklist: [
         "Confirm mandatory courses, due dates, and project-specific learning with your manager or Learning coordinator.",
       ],
-      guidance: primary.body,
+      guidance,
       sourcesUsed: upstreamLearningRecords.map((record) => record.title),
+      sourceRecordIds: upstreamLearningRecords.map((record) => record.id),
       isDemoOnly: verificationStatuses.includes("demo"),
       verificationStatus,
       verificationStatuses,
@@ -81,7 +162,7 @@ export async function runLearningAgent(
     return {
       agent: "LEARNING",
       status: "COMPLETED",
-      output: primary.body,
+      output: guidance,
       data,
       toolCalls: [],
     };
@@ -116,6 +197,7 @@ export async function runLearningAgent(
         checklist: [],
         guidance: "",
         sourcesUsed: [],
+        sourceRecordIds: [],
         isDemoOnly: true,
       },
       toolCalls: toolResult.toolCalls,
@@ -132,9 +214,17 @@ export async function runLearningAgent(
   );
   const verificationStatus = computeVerificationStatus(learningRecords);
   const verificationStatuses = collectVerificationStatuses(learningRecords);
-  const guidance = validated
+  const baseGuidance = validated
     ? validated.guidance
-    : learningRecords.map((record) => record.body).join(" ");
+    : selectRelevantRecordsForQuery(context.userMessage, learningRecords)
+        .map((record) => record.body)
+        .join(" ");
+  const { guidance, topicMissing } = formatLearningGuidance(
+    context.userMessage,
+    learningRecords,
+    baseGuidance,
+    verificationStatuses,
+  );
   const checklist = validated
     ? validated.checklist
     : [
@@ -142,10 +232,11 @@ export async function runLearningAgent(
       ];
 
   const data: LearningAgentOutput = {
-    recommendedCourses: validated ? validated.recommendedCourses : [],
+    recommendedCourses: !topicMissing && validated ? validated.recommendedCourses : [],
     checklist,
     guidance,
     sourcesUsed: learningRecords.map((record) => record.title),
+    sourceRecordIds: learningRecords.map((record) => record.id),
     isDemoOnly: verificationStatuses.includes("demo"),
     verificationStatus,
     verificationStatuses,

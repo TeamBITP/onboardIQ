@@ -7,7 +7,7 @@ import {
   pickPrimaryContact,
 } from "@/server/ai/contacts";
 import { routeRequest } from "@/server/ai/orchestrator/routing";
-import { createWorkflowState } from "@/server/ai/orchestrator/state";
+import { createWorkflowState, type WorkflowState } from "@/server/ai/orchestrator/state";
 import {
   buildDeterministicSummary,
   synthesizeFinalResponse,
@@ -35,6 +35,103 @@ export interface OrchestratorResponse {
   executions: AgentExecutionRecord[];
   sources: KnowledgeRecord[];
   errors: { agent: AgentName; message: string }[];
+}
+
+function collectUsedSources(state: WorkflowState): KnowledgeRecord[] {
+  const byId = new Map<string, KnowledgeRecord>();
+  const byTitle = new Map<string, KnowledgeRecord>();
+  const register = (records: readonly KnowledgeRecord[]) => {
+    for (const record of records) {
+      if (!byId.has(record.id)) {
+        byId.set(record.id, record);
+      }
+      if (!byTitle.has(record.title)) {
+        byTitle.set(record.title, record);
+      }
+    }
+  };
+
+  register(state.agentOutputs.SEARCH?.records ?? []);
+  for (const call of state.toolCalls) {
+    if (call.name !== "search_knowledge" || call.status !== "COMPLETED") continue;
+    const rawRecords = call.result?.records;
+    if (!Array.isArray(rawRecords)) continue;
+    register(
+      rawRecords.filter(
+        (item): item is KnowledgeRecord =>
+          typeof item === "object" &&
+          item !== null &&
+          "id" in item &&
+          "title" in item &&
+          typeof (item as KnowledgeRecord).id === "string" &&
+          typeof (item as KnowledgeRecord).title === "string",
+      ),
+    );
+  }
+
+  const used: KnowledgeRecord[] = [];
+  const seenIds = new Set<string>();
+  const addRecords = (
+    ids: readonly string[] | undefined,
+    titles: readonly string[] | undefined,
+  ) => {
+    if (ids && ids.length > 0) {
+      for (const id of ids) {
+        const record = byId.get(id);
+        if (record && !seenIds.has(record.id)) {
+          seenIds.add(record.id);
+          used.push(record);
+        }
+      }
+      return;
+    }
+    if (!titles) return;
+    for (const title of titles) {
+      const record = byTitle.get(title);
+      if (record && !seenIds.has(record.id)) {
+        seenIds.add(record.id);
+        used.push(record);
+      }
+    }
+  };
+
+  if (state.executions.IT_ACCESS?.status === "COMPLETED") {
+    addRecords(
+      state.agentOutputs.IT_ACCESS?.sourceRecordIds,
+      state.agentOutputs.IT_ACCESS?.sourcesUsed,
+    );
+  }
+  if (state.executions.LEARNING?.status === "COMPLETED") {
+    addRecords(
+      state.agentOutputs.LEARNING?.sourceRecordIds,
+      state.agentOutputs.LEARNING?.sourcesUsed,
+    );
+  }
+  if (state.executions.FACILITIES?.status === "COMPLETED") {
+    addRecords(
+      state.agentOutputs.FACILITIES?.sourceRecordIds,
+      state.agentOutputs.FACILITIES?.sourcesUsed,
+    );
+  }
+
+  const hasSelectedDomainAgent = state.selectedAgents.some(
+    (agent) => agent === "IT_ACCESS" || agent === "LEARNING" || agent === "FACILITIES",
+  );
+  if (
+    used.length === 0 &&
+    !hasSelectedDomainAgent &&
+    state.executions.SEARCH?.status === "COMPLETED" &&
+    state.agentOutputs.SEARCH?.hasMatches
+  ) {
+    for (const record of state.agentOutputs.SEARCH.records) {
+      if (!seenIds.has(record.id)) {
+        seenIds.add(record.id);
+        used.push(record);
+      }
+    }
+  }
+
+  return used;
 }
 
 function buildGreetingReply(prompt: string): string {
@@ -82,13 +179,19 @@ async function buildContactLookupReply(prompt: string): Promise<string> {
   return lines.join("\n");
 }
 
-async function buildOutOfScopeReply(prompt: string): Promise<string> {
-  const primary = pickPrimaryContact(prompt);
-  return [
-    "I can only help with onboarding topics such as IT access, laptops, learning, and office facilities.",
-    "",
-    await formatContactsText(primary),
-  ].join("\n");
+function buildClarificationReply(prompt: string): string {
+  const lower = prompt.toLowerCase();
+  if (/\b(laptop|notebook|work\s+device|company\s+device)\b/.test(lower)) {
+    return "Could you clarify what you need with your laptop—are you looking to request one, pick it up, complete first-time setup, or troubleshoot a connectivity or hardware issue?";
+  }
+  if (/\b(monitors?|keyboards?|mouse|mice|headsets?|dock(?:ing\s+station)?)\b/.test(lower)) {
+    return "Local onboarding records do not include a request or provisioning procedure for monitors or other peripherals. Could you clarify what you need help with?";
+  }
+  return "Could you share a bit more detail on what you need help with? I can assist with onboarding topics such as IT access, laptops, learning, or office facilities.";
+}
+
+function buildOutOfScopeReply(): string {
+  return "I can only help with onboarding topics such as IT access, laptops, learning, and office facilities.";
 }
 
 /**
@@ -111,6 +214,7 @@ export async function orchestrateOnboardingRequest(params: {
   if (
     plan.intent === "GREETING" ||
     plan.intent === "CONTACT_LOOKUP" ||
+    plan.intent === "CLARIFICATION_NEEDED" ||
     plan.intent === "OUT_OF_SCOPE"
   ) {
     params.onProgress?.({ type: "plan", steps: [] });
@@ -120,7 +224,9 @@ export async function orchestrateOnboardingRequest(params: {
         ? buildGreetingReply(params.prompt)
         : plan.intent === "CONTACT_LOOKUP"
           ? await buildContactLookupReply(params.prompt)
-          : await buildOutOfScopeReply(params.prompt);
+          : plan.intent === "CLARIFICATION_NEEDED"
+            ? buildClarificationReply(params.prompt)
+            : buildOutOfScopeReply();
 
     return {
       workflowId,
@@ -147,6 +253,7 @@ export async function orchestrateOnboardingRequest(params: {
     selectedAgents: plan.agents,
     plan: plan.steps,
     requiresApproval: plan.requiresApproval,
+    clarificationPrompt: plan.clarificationPrompt,
   });
 
   await executeWorkflowDag(state, params.customRunners, params.onProgress);
@@ -181,7 +288,7 @@ export async function orchestrateOnboardingRequest(params: {
     steps: state.plan,
     status: state.status,
     executions,
-    sources: state.agentOutputs.SEARCH?.records ?? [],
+    sources: collectUsedSources(state),
     errors: state.errors,
   };
 }

@@ -19,6 +19,7 @@ export const INTENTS = [
   "FACILITIES_GUIDANCE",
   "GENERAL_ONBOARDING",
   "CONTACT_LOOKUP",
+  "CLARIFICATION_NEEDED",
   "OUT_OF_SCOPE",
   "GREETING",
 ] as const;
@@ -97,6 +98,7 @@ export interface ItAccessAgentOutput {
   recommendedCategory: "IT & Access";
   guidance: string;
   sourcesUsed: string[];
+  sourceRecordIds?: string[];
   verificationStatus?: SourceVerificationStatus;
   verificationStatuses?: SourceVerificationStatus[];
 }
@@ -106,6 +108,7 @@ export interface LearningAgentOutput {
   checklist: string[];
   guidance: string;
   sourcesUsed: string[];
+  sourceRecordIds?: string[];
   isDemoOnly: boolean;
   verificationStatus?: SourceVerificationStatus;
   verificationStatuses?: SourceVerificationStatus[];
@@ -117,6 +120,7 @@ export interface FacilitiesAgentOutput {
   requiresActionRequest: boolean;
   verifiedVsDemoNote: string;
   sourcesUsed: string[];
+  sourceRecordIds?: string[];
   verificationStatus?: SourceVerificationStatus;
   verificationStatuses?: SourceVerificationStatus[];
 }
@@ -456,7 +460,8 @@ export function validateRouterModelOutput(
   const allowsEmpty =
     normalizedIntent === "OUT_OF_SCOPE" ||
     normalizedIntent === "GREETING" ||
-    normalizedIntent === "CONTACT_LOOKUP";
+    normalizedIntent === "CONTACT_LOOKUP" ||
+    normalizedIntent === "CLARIFICATION_NEEDED";
   if (!allowsEmpty && agents.length === 0) return null;
 
   return {

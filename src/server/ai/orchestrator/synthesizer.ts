@@ -20,8 +20,10 @@ export interface SynthesisInput {
   workflowStatus: WorkflowStatus;
   retrievedInformation: RetrievedTopicInfo[];
   unavailableTopics: string[];
+  noRecordsTopics: string[];
   hasTaskCreated: boolean;
   hasMixedOutOfScope: boolean;
+  clarificationPrompt: string | null;
   relevantContacts: string | null;
 }
 
@@ -46,7 +48,7 @@ const SYNTHESIZER_SYSTEM_PROMPT = [
   "Rules:",
   "1. Never invent policies, steps, links, course names, or contact details not present in the JSON. If any item's verificationStatuses includes 'demo', clearly note it is demo placeholder information; never describe 'unknown' or 'unverified' items as verified.",
   "2. Never mention internal agent names, tool names, or technical error messages.",
-  "3. If unavailableTopics is non-empty, briefly mention in plain language that those details could not be retrieved right now (do not claim skipped items failed).",
+  "3. If unavailableTopics is non-empty, briefly mention in plain language that those details could not be retrieved right now. If noRecordsTopics is non-empty, state that no matching information for those topics was found in the available local records (never claim the service/course does not exist).",
   "4. If hasTaskCreated is true, do NOT write a request-creation confirmation or claim anything was approved or emailed; the system appends the exact task confirmation separately.",
   "5. Return plain text only (no JSON, no markdown headings).",
 ].join(" ");
@@ -179,9 +181,31 @@ function collectUnavailableTopics(state: WorkflowState): string[] {
   return unavailable;
 }
 
+function collectNoRecordsTopics(state: WorkflowState): string[] {
+  const noRecords: string[] = [];
+  const stepMap = new Map(state.plan.map((step) => [step.agent, step]));
+
+  for (const agent of state.selectedAgents) {
+    if (agent === "SEARCH" || agent === "TASK" || agent === "MAIL") continue;
+    const exec = state.executions[agent];
+    if (exec?.status !== "SKIPPED") continue;
+
+    // Only treat as "no matching records" if not skipped due to a failed/skipped prerequisite
+    const deps = stepMap.get(agent)?.dependsOn ?? [];
+    const skippedDueToDependency = deps.some((dep) => {
+      const depStatus = state.executions[dep]?.status;
+      return depStatus === "FAILED" || depStatus === "SKIPPED";
+    });
+    if (skippedDueToDependency) continue;
+
+    noRecords.push(TOPIC_LABELS[agent] ?? "requested information");
+  }
+  return noRecords;
+}
+
 /**
  * Builds a sanitized, structured synthesis payload containing only grounded
- * domain outputs, verified task state, and safe labels for failed topics.
+ * domain outputs, verified task state, and safe labels for failed/no-record topics.
  */
 export async function buildSynthesisInput(
   state: WorkflowState,
@@ -189,6 +213,7 @@ export async function buildSynthesisInput(
 ): Promise<SynthesisInput> {
   const retrievedInformation = collectRetrievedInformation(state);
   const unavailableTopics = collectUnavailableTopics(state);
+  const noRecordsTopics = collectNoRecordsTopics(state);
   const hasTaskCreated = Boolean(getVerifiedCreatedTask(state));
 
   const relevantContacts =
@@ -201,8 +226,10 @@ export async function buildSynthesisInput(
     workflowStatus: state.status,
     retrievedInformation,
     unavailableTopics,
+    noRecordsTopics,
     hasTaskCreated,
     hasMixedOutOfScope,
+    clarificationPrompt: state.clarificationPrompt ?? null,
     relevantContacts,
   };
 }
@@ -218,6 +245,8 @@ export async function buildDeterministicSummary(
   const taskConfirmation = buildVerifiedTaskConfirmation(state);
   const retrieved = collectRetrievedInformation(state);
   const unavailable = collectUnavailableTopics(state);
+  const noRecords = collectNoRecordsTopics(state);
+  const clarificationPrompt = state.clarificationPrompt;
 
   // If a task was created without separate learning/multi-domain info to include,
   // return the verified task confirmation directly.
@@ -225,7 +254,13 @@ export async function buildDeterministicSummary(
     (item) => item.topic === "learning" || (item.topic === "facilities" && state.agentOutputs.IT_ACCESS),
   );
 
-  if (taskConfirmation && !hasNonTaskDomainGuidance && unavailable.length === 0) {
+  if (
+    taskConfirmation &&
+    !hasNonTaskDomainGuidance &&
+    unavailable.length === 0 &&
+    noRecords.length === 0 &&
+    !clarificationPrompt
+  ) {
     const parts = [taskConfirmation];
     if (hasMixedOutOfScope) {
       parts.push("The non-onboarding part of your message is outside what I can help with.");
@@ -238,18 +273,25 @@ export async function buildDeterministicSummary(
     const unavailableText =
       unavailable.length > 0
         ? `I couldn't retrieve ${unavailable.join(" or ")} right now.`
-        : "I don't have details on that yet.";
+        : "I couldn't find matching details for that in the available local records.";
+
+    const extraParts: string[] = [];
+    if (clarificationPrompt) extraParts.push(clarificationPrompt);
+    if (hasMixedOutOfScope) {
+      extraParts.push("The non-onboarding part of your message is outside what I can help with.");
+    }
+    const suffix = extraParts.length > 0 ? ` ${extraParts.join(" ")}` : "";
 
     if (!contactText) {
       return unavailable.length > 0
-        ? `${unavailableText} Please try again later.`
-        : unavailableText;
+        ? `${unavailableText} Please try again later.${suffix}`
+        : `${unavailableText}${suffix}`;
     }
 
     const message =
       unavailable.length > 0
-        ? `${unavailableText} Please try again or reach out to the relevant contact below:`
-        : unavailableText;
+        ? `${unavailableText} Please try again or reach out to the relevant contact below:${suffix}`
+        : `${unavailableText}${suffix}`;
 
     return [message, "", contactText].join("\n");
   }
@@ -294,6 +336,16 @@ export async function buildDeterministicSummary(
     parts.push(
       `I couldn't retrieve ${unavailable.join(" or ")} right now.`,
     );
+  }
+
+  if (noRecords.length > 0) {
+    parts.push(
+      `No matching information for ${noRecords.join(" or ")} was found in the available local records.`,
+    );
+  }
+
+  if (clarificationPrompt) {
+    parts.push(clarificationPrompt);
   }
 
   if (hasMixedOutOfScope) {
@@ -379,7 +431,7 @@ export async function synthesizeFinalResponse(
   const needsSynthesis =
     input.retrievedInformation.length > 1 ||
     hasExtraInfoWithTask ||
-    (input.unavailableTopics.length > 0 &&
+    ((input.unavailableTopics.length > 0 || input.noRecordsTopics.length > 0) &&
       (input.retrievedInformation.length > 0 || Boolean(taskConfirmation)));
 
   if (!needsSynthesis) {
@@ -433,6 +485,12 @@ export async function synthesizeFinalResponse(
     }
     if (taskConfirmation) {
       parts.push(taskConfirmation);
+    }
+    if (
+      state.clarificationPrompt &&
+      !synthesizedInfo.toLowerCase().includes("clarify what you need")
+    ) {
+      parts.push(state.clarificationPrompt);
     }
     if (hasMixedOutOfScope && !/outside what i can help with/i.test(synthesizedInfo)) {
       parts.push("The non-onboarding part of your message is outside what I can help with.");
