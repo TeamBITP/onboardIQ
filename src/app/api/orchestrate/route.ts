@@ -24,6 +24,7 @@ export async function POST(request: NextRequest) {
   }
 
   let prompt: string;
+  let requestDescription: string | undefined;
   try {
     const body: unknown = await request.json();
     if (
@@ -35,6 +36,9 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "A user message is required." }, { status: 400 });
     }
     prompt = body.prompt.trim().slice(0, 4000);
+    if ("requestDescription" in body && typeof body.requestDescription === "string") {
+      requestDescription = body.requestDescription.trim().slice(0, 1000);
+    }
   } catch {
     return NextResponse.json({ error: "Request body must be valid JSON." }, { status: 400 });
   }
@@ -52,7 +56,7 @@ export async function POST(request: NextRequest) {
           if (!cancelled) controller.enqueue(encoder.encode(JSON.stringify(event) + "\n"));
         };
 
-        void orchestrateOnboardingRequest({ prompt, user: session, onProgress: emit })
+        void orchestrateOnboardingRequest({ prompt, requestDescription, user: session, onProgress: emit })
           .then((result) => emit({ type: "result", result }))
           .catch((error) => {
             console.error("Orchestrator workflow failed:", error);
@@ -77,7 +81,7 @@ export async function POST(request: NextRequest) {
   }
 
   try {
-    const result = await orchestrateOnboardingRequest({ prompt, user: session });
+    const result = await orchestrateOnboardingRequest({ prompt, requestDescription, user: session });
     return NextResponse.json(result);
   } catch (error) {
     console.error("Orchestrator workflow failed:", error);

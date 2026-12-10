@@ -89,11 +89,12 @@ export async function updateTaskStatus(taskId: string, status: string): Promise<
 export async function sendOrchestratePrompt(
   prompt: string,
   onProgress: (event: WorkflowProgress) => void,
+  requestDescription?: string,
 ): Promise<OrchestrationResult> {
   const response = await fetch("/api/orchestrate", {
     method: "POST",
     headers: { "Content-Type": "application/json", Accept: "application/x-ndjson" },
-    body: JSON.stringify({ prompt }),
+    body: JSON.stringify({ prompt, requestDescription }),
   });
 
   if (!response.ok || !response.headers.get("content-type")?.includes("application/x-ndjson")) {

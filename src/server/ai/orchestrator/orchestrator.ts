@@ -1,8 +1,18 @@
-import type { WorkflowProgress } from "@/types";
 import { randomUUID } from "node:crypto";
 import type { SessionUser } from "@/server/auth";
-import { routeRequest } from "@/server/ai/orchestrator/routing";
+import {
+  formatContactsText,
+  getContactByKey,
+  loadManagerContacts,
+  pickPrimaryContact,
+} from "@/server/ai/contacts";
+import { fallbackRoute, routeRequest } from "@/server/ai/orchestrator/routing";
 import { createWorkflowState, type WorkflowState } from "@/server/ai/orchestrator/state";
+import {
+  buildDeterministicSummary,
+  buildVerifiedTaskConfirmation,
+  synthesizeFinalResponse,
+} from "@/server/ai/orchestrator/synthesizer";
 import { executeWorkflowDag, type AgentRunner } from "@/server/ai/orchestrator/workflow";
 import type {
   AgentExecutionRecord,
@@ -12,8 +22,11 @@ import type {
   KnowledgeRecord,
   WorkflowStatus,
 } from "@/server/ai/schemas/agent.schema";
+import type { WorkflowProgress } from "@/types";
 
 export interface OrchestratorResponse {
+  needsRequestDescription?: boolean;
+  requestConfirmation?: string;
   workflowId: string;
   userMessage: string;
   intent: Intent;
@@ -27,98 +40,252 @@ export interface OrchestratorResponse {
   errors: { agent: AgentName; message: string }[];
 }
 
-function buildFinalSummary(state: WorkflowState): string {
-  const parts: string[] = [];
-  const search = state.agentOutputs.SEARCH;
-  const itAccess = state.agentOutputs.IT_ACCESS;
-  const learning = state.agentOutputs.LEARNING;
-  const facilities = state.agentOutputs.FACILITIES;
-  const task = state.agentOutputs.TASK;
-  const mail = state.agentOutputs.MAIL;
+function collectUsedSources(state: WorkflowState): KnowledgeRecord[] {
+  const byId = new Map<string, KnowledgeRecord>();
+  const byTitle = new Map<string, KnowledgeRecord>();
+  const register = (records: readonly KnowledgeRecord[]) => {
+    for (const record of records) {
+      if (!byId.has(record.id)) {
+        byId.set(record.id, record);
+      }
+      if (!byTitle.has(record.title)) {
+        byTitle.set(record.title, record);
+      }
+    }
+  };
 
-  if (itAccess) {
-    parts.push(`IT Access: ${itAccess.guidance}`);
-  }
-  if (learning) {
-    parts.push(`Learning: ${learning.guidance}`);
-  }
-  if (facilities) {
-    parts.push(`Facilities: ${facilities.guidance}`);
-  }
-  if (search && !itAccess && !learning && !facilities) {
-    parts.push(search.groundedSummary);
-  } else if (search && !search.hasMatches && (itAccess || learning || facilities)) {
-    parts.push("Knowledge Search: No direct keyword matches were found in general search; domain-specific records were consulted.");
-  }
-
-  if (task) {
-    parts.push(
-      `Request Created: ${task.taskId} (${task.category}, status: ${task.status}).`,
+  register(state.agentOutputs.SEARCH?.records ?? []);
+  for (const call of state.toolCalls) {
+    if (call.name !== "search_knowledge" || call.status !== "COMPLETED") continue;
+    const rawRecords = call.result?.records;
+    if (!Array.isArray(rawRecords)) continue;
+    register(
+      rawRecords.filter(
+        (item): item is KnowledgeRecord =>
+          typeof item === "object" &&
+          item !== null &&
+          "id" in item &&
+          "title" in item &&
+          typeof (item as KnowledgeRecord).id === "string" &&
+          typeof (item as KnowledgeRecord).title === "string",
+      ),
     );
   }
 
-  if (mail) {
-    parts.push(
-      mail.sent
-        ? "Manager notification email sent."
-        : `Manager notification draft prepared (not sent; ${mail.blockedReason ?? "awaiting approval"}).`,
+  const used: KnowledgeRecord[] = [];
+  const seenIds = new Set<string>();
+  const addRecords = (
+    ids: readonly string[] | undefined,
+    titles: readonly string[] | undefined,
+  ) => {
+    if (ids && ids.length > 0) {
+      for (const id of ids) {
+        const record = byId.get(id);
+        if (record && !seenIds.has(record.id)) {
+          seenIds.add(record.id);
+          used.push(record);
+        }
+      }
+      return;
+    }
+    if (!titles) return;
+    for (const title of titles) {
+      const record = byTitle.get(title);
+      if (record && !seenIds.has(record.id)) {
+        seenIds.add(record.id);
+        used.push(record);
+      }
+    }
+  };
+
+  if (state.executions.IT_ACCESS?.status === "COMPLETED") {
+    addRecords(
+      state.agentOutputs.IT_ACCESS?.sourceRecordIds,
+      state.agentOutputs.IT_ACCESS?.sourcesUsed,
+    );
+  }
+  if (state.executions.LEARNING?.status === "COMPLETED") {
+    addRecords(
+      state.agentOutputs.LEARNING?.sourceRecordIds,
+      state.agentOutputs.LEARNING?.sourcesUsed,
+    );
+  }
+  if (state.executions.FACILITIES?.status === "COMPLETED") {
+    addRecords(
+      state.agentOutputs.FACILITIES?.sourceRecordIds,
+      state.agentOutputs.FACILITIES?.sourcesUsed,
     );
   }
 
-  const failedAgents = Object.values(state.executions)
-    .filter((exec): exec is AgentExecutionRecord => exec?.status === "FAILED")
-    .map((exec) => `${exec.agent}${exec.error ? ` (${exec.error})` : ""}`);
-
-  if (failedAgents.length > 0) {
-    parts.push(`Failed agent(s): ${failedAgents.join(", ")}.`);
+  const hasSelectedDomainAgent = state.selectedAgents.some(
+    (agent) => agent === "IT_ACCESS" || agent === "LEARNING" || agent === "FACILITIES",
+  );
+  if (
+    used.length === 0 &&
+    !hasSelectedDomainAgent &&
+    state.executions.SEARCH?.status === "COMPLETED" &&
+    state.agentOutputs.SEARCH?.hasMatches
+  ) {
+    for (const record of state.agentOutputs.SEARCH.records) {
+      if (!seenIds.has(record.id)) {
+        seenIds.add(record.id);
+        used.push(record);
+      }
+    }
   }
 
-  const skippedAgents = Object.values(state.executions)
-    .filter((exec): exec is AgentExecutionRecord => exec?.status === "SKIPPED")
-    .map((exec) => exec.agent);
+  return used;
+}
 
-  if (skippedAgents.length > 0) {
-    parts.push(`Skipped agent(s): ${skippedAgents.join(", ")}.`);
+function buildGreetingReply(prompt: string): string {
+  if (/\b(thanks|thank\s+you|thx|ty)\b/i.test(prompt)) {
+    return "You're welcome! Let me know if you need help with onboarding, laptops, IT access, learning, or office facilities.";
   }
+  return "Hi! I'm OnboardIQ. Ask me about onboarding, laptops, IT access, learning, or Bengaluru office facilities.";
+}
 
-  if (parts.length === 0) {
-    return "The onboarding workflow could not produce a result. Please try again or contact your onboarding coordinator.";
+function isGeneralContactListRequest(prompt: string): boolean {
+  const asksAllContacts =
+    /\b(all\s+contacts|onboarding\s+contacts|contact\s+list|who\s+can\s+i\s+contact)\b/i.test(
+      prompt,
+    );
+  const hasSpecificRoleOrTopic =
+    /\b(onboarding\s+buddy|buddy|reporting\s+manager|manager|approves?|hr(?:\s+onboarding)?|it\s+service\s+desk|helpdesk|laptop|notebook|wifi|vpn|github|jira|access|payroll|benefits|id\s+card|badge)\b/i.test(
+      prompt,
+    );
+  return asksAllContacts && !hasSpecificRoleOrTopic;
+}
+
+async function buildContactLookupReply(prompt: string): Promise<string> {
+  const key = pickPrimaryContact(prompt);
+  if (isGeneralContactListRequest(prompt)) {
+    return formatContactsText(key);
   }
+  if (key === "manager") {
+    const managers = await loadManagerContacts();
+    if (managers.length === 0) {
+      return "No active manager is currently configured for approvals.";
+    }
+    const formatted = managers
+      .map((manager) =>
+        manager.email ? `${manager.name} (${manager.email})` : manager.name ?? "Manager",
+      )
+      .join(", ");
+    return `Your requests are approved by ${formatted}.`;
+  }
+  const contact = getContactByKey(key);
+  const lines = [
+    contact.name ? `${contact.role}: ${contact.name}` : contact.role,
+    contact.email,
+    ...(contact.phone ? [contact.phone] : []),
+  ];
+  return lines.join("\n");
+}
 
-  return parts.join(" ");
+function buildClarificationReply(prompt: string): string {
+  const lower = prompt.toLowerCase();
+  if (/\b(laptop|notebook|work\s+device|company\s+device)\b/.test(lower)) {
+    return "Could you clarify what you need with your laptop—are you looking to request one, pick it up, complete first-time setup, or troubleshoot a connectivity or hardware issue?";
+  }
+  if (/\b(monitors?|keyboards?|mouse|mice|headsets?|dock(?:ing\s+station)?)\b/.test(lower)) {
+    return "Local onboarding records do not include a request or provisioning procedure for monitors or other peripherals. Could you clarify what you need help with?";
+  }
+  return "Could you share a bit more detail on what you need help with? I can assist with onboarding topics such as IT access, laptops, learning, or office facilities.";
+}
+
+function buildOutOfScopeReply(): string {
+  return "I can only help with onboarding topics such as IT access, laptops, learning, and office facilities.";
 }
 
 /**
  * Main multi-agent orchestrator entry point:
  * 1. Routes the request into relevant agents and a DAG plan.
- * 2. Executes independent agents in parallel and dependent agents sequentially.
- * 3. Consolidates outputs, sources, and execution records.
+ * 2. Short-circuits GREETING, CONTACT_LOOKUP, and OUT_OF_SCOPE in code with no Gemini calls.
+ * 3. Executes independent agents in parallel and dependent agents sequentially.
+ * 4. Consolidates outputs, sources, and execution records.
  */
 export async function orchestrateOnboardingRequest(params: {
   prompt: string;
+  requestDescription?: string;
   user: SessionUser;
   onProgress?: (event: WorkflowProgress) => void;
   customRunners?: Partial<Record<AgentName, AgentRunner>>;
 }): Promise<OrchestratorResponse> {
   const workflowId = `ONB-${randomUUID().slice(0, 8).toUpperCase()}`;
   params.onProgress?.({ type: "routing" });
-  const plan = await routeRequest(params.prompt);
+  const genericRequest = /^(?:(?:can|could|would) you\s+)?(?:please\s+)?(?:raise|create|submit|open|file)\s+(?:a\s+)?(?:request|ticket)(?:\s+for me)?[.?!\s]*$/i.test(params.prompt);
+  const workflowPrompt = genericRequest ? "Raise an onboarding support request" : params.prompt;
+  const explicitPlan = fallbackRoute(workflowPrompt);
+  const plan = explicitPlan.agents.includes("TASK") ? explicitPlan : await routeRequest(workflowPrompt);
+  const requestDescription = params.requestDescription?.trim();
+  const needsRequestDescription = plan.agents.includes("TASK") && !requestDescription;
+
+  if (
+    needsRequestDescription ||
+    plan.intent === "GREETING" ||
+    plan.intent === "CONTACT_LOOKUP" ||
+    plan.intent === "CLARIFICATION_NEEDED" ||
+    plan.intent === "OUT_OF_SCOPE"
+  ) {
+    params.onProgress?.({ type: "plan", steps: [] });
+    params.onProgress?.({ type: "summarizing" });
+    const summary = needsRequestDescription
+      ? "**Okay, please provide a description.**"
+      : plan.intent === "GREETING"
+        ? buildGreetingReply(params.prompt)
+        : plan.intent === "CONTACT_LOOKUP"
+          ? await buildContactLookupReply(params.prompt)
+          : plan.intent === "CLARIFICATION_NEEDED"
+            ? buildClarificationReply(params.prompt)
+            : buildOutOfScopeReply();
+
+    return {
+      workflowId,
+      ...(needsRequestDescription ? { needsRequestDescription } : {}),
+      userMessage: params.prompt,
+      intent: plan.intent,
+      agents: [],
+      requiresApproval: false,
+      summary,
+      steps: [],
+      status: "COMPLETED",
+      executions: [],
+      sources: [],
+      errors: [],
+    };
+  }
 
   params.onProgress?.({ type: "plan", steps: plan.steps });
 
   const state = createWorkflowState({
     workflowId,
-    userMessage: params.prompt,
+    userMessage: workflowPrompt,
+    requestDescription,
     user: params.user,
     intent: plan.intent,
     selectedAgents: plan.agents,
     plan: plan.steps,
     requiresApproval: plan.requiresApproval,
+    clarificationPrompt: plan.clarificationPrompt,
   });
 
   await executeWorkflowDag(state, params.customRunners, params.onProgress);
   params.onProgress?.({ type: "summarizing" });
-  state.finalResponse = buildFinalSummary(state);
+  try {
+    state.finalResponse = await synthesizeFinalResponse(state, {
+      hasMixedOutOfScope: plan.hasMixedOutOfScope,
+    });
+  } catch {
+    try {
+      state.finalResponse = await buildDeterministicSummary(
+        state,
+        plan.hasMixedOutOfScope,
+      );
+    } catch {
+      state.finalResponse =
+        "Your onboarding workflow completed, though I couldn't format the full summary right now.";
+    }
+  }
 
   const executions = plan.steps
     .map((step) => state.executions[step.agent])
@@ -126,15 +293,16 @@ export async function orchestrateOnboardingRequest(params: {
 
   return {
     workflowId: state.workflowId,
-    userMessage: state.userMessage,
+    userMessage: params.prompt,
     intent: state.intent,
     agents: state.selectedAgents,
     requiresApproval: state.requiresApproval,
     summary: state.finalResponse,
+    requestConfirmation: buildVerifiedTaskConfirmation(state) ?? undefined,
     steps: state.plan,
     status: state.status,
     executions,
-    sources: state.agentOutputs.SEARCH?.records ?? [],
+    sources: collectUsedSources(state),
     errors: state.errors,
   };
 }

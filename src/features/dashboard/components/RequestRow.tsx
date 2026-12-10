@@ -47,7 +47,7 @@ export function RequestRow({ task, canDecide, canComplete, selected, onUpdate }:
         <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-blue-50 text-blue-700"><ClipboardList size={18} aria-hidden="true" /></span>
         <span className="min-w-0 flex-1">
           <span className="flex flex-wrap items-center gap-2"><strong className="break-words text-sm text-[#14243D]">{title}</strong><StatusBadge status={task.status} /></span>
-          <span className="mt-1 block text-xs text-slate-500">{name}{requester?.department ? ` · ${department}` : ""}<span aria-hidden="true"> · </span>{task.category} · {shortDate(task.createdAt)}</span>
+          <span className="mt-1 block text-xs text-slate-500">{name}{requester?.department ? ` · ${department}` : ""}<span aria-hidden="true"> · </span>Request {task.requestNumber} · {task.category} · {shortDate(task.createdAt)}</span>
         </span>
         <span className="inline-flex shrink-0 items-center gap-1 text-xs font-semibold text-blue-700">Details <ChevronDown className="transition-transform group-open:rotate-180" size={16} aria-hidden="true" /></span>
       </summary>

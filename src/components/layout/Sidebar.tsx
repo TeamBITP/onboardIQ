@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronDown, Command, MapPin, ShieldCheck } from "lucide-react";
+import { ArrowRight, ChevronDown, Command, MapPin, ShieldCheck } from "lucide-react";
 import { NAV_ITEMS } from "@/lib/constants";
 import type { Section, SessionUser } from "@/types";
 
@@ -56,10 +56,12 @@ export function Sidebar({ user, section, pendingCount, onSelectSection, onLocati
             type="button"
             aria-current={section === label ? "page" : undefined}
             onClick={() => onSelectSection(label)}
-            className={`flex min-h-10 items-center gap-2.5 rounded-lg px-2.5 text-left text-xs text-[#b7c5d8] transition hover:bg-white/10 hover:text-white max-[720px]:mx-auto max-[720px]:h-[42px] max-[720px]:w-[42px] max-[720px]:justify-center max-[720px]:p-0 ${section === label ? "bg-[#1769d233] font-bold text-white" : ""}`}
+            className={`flex min-h-10 items-center gap-2.5 rounded-lg px-2.5 text-left text-xs text-[#b7c5d8] transition hover:bg-white/10 hover:text-white max-[720px]:mx-auto max-[720px]:h-[42px] max-[720px]:w-[42px] max-[720px]:justify-center max-[720px]:p-0${label === "Chat" ? " nav-chat" : ""}${section === label ? " bg-[#1769d233] font-bold text-white" : ""}`}
+            aria-label={label === "Chat" ? "Chat" : undefined}
           >
-            <Icon size={18} strokeWidth={1.8} />
+            <Icon size={label === "Chat" ? 22 : 18} strokeWidth={1.8} aria-hidden="true" />
             <span className="max-[720px]:hidden">{label}</span>
+            {label === "Chat" && <ArrowRight className="nav-chat-arrow" size={16} aria-hidden="true" />}
             {label === "Approvals" && pendingCount > 0 && (
               <span className="ml-auto min-w-5 rounded-full bg-[#df744c] px-1 text-center text-[10px] font-bold text-white">{pendingCount}</span>
             )}

@@ -29,10 +29,15 @@ function isDependencySatisfied(state: WorkflowState, dep: AgentName): boolean {
   return status === "COMPLETED" || status === "WAITING_FOR_APPROVAL";
 }
 
+function isRequiredDependency(step: AgentStep, dependency: AgentName): boolean {
+  // Requests and manager notifications can proceed without supporting guidance.
+  return step.agent !== "TASK" && (step.agent !== "MAIL" || dependency === "TASK");
+}
+
 function hasFailedDependency(state: WorkflowState, step: AgentStep): AgentName | null {
   for (const dep of step.dependsOn) {
     const status = state.executions[dep]?.status;
-    if (status === "FAILED" || status === "SKIPPED") {
+    if (isRequiredDependency(step, dep) && (status === "FAILED" || status === "SKIPPED")) {
       return dep;
     }
   }
@@ -84,7 +89,10 @@ export async function executeWorkflowDag(
     const readySteps = state.plan.filter(
       (step) =>
         remaining.has(step.agent) &&
-        step.dependsOn.every((dep) => isDependencySatisfied(state, dep)),
+        step.dependsOn.every((dep) =>
+          isDependencySatisfied(state, dep) ||
+          (!isRequiredDependency(step, dep) && !remaining.has(dep)),
+        ),
     );
 
     if (readySteps.length === 0) {
@@ -115,6 +123,9 @@ export async function executeWorkflowDag(
           const context = buildAgentContext(state, step);
           const result = await activeRunners[step.agent](context);
           (state.agentOutputs as Record<string, unknown>)[step.agent] = result.data;
+          if (result.toolCalls && result.toolCalls.length > 0) {
+            state.toolCalls.push(...result.toolCalls);
+          }
           record({
             agent: step.agent,
             status: result.status,
@@ -122,6 +133,7 @@ export async function executeWorkflowDag(
             startedAt,
             finishedAt: new Date().toISOString(),
             data: result.data as unknown as Record<string, unknown>,
+            ...(result.toolCalls ? { toolCalls: result.toolCalls } : {}),
           });
         } catch (error) {
           const message =

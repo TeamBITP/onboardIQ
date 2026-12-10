@@ -3,11 +3,15 @@ import type {
   AgentResult,
   MailAgentOutput,
 } from "@/server/ai/schemas/agent.schema";
-import { buildManagerApprovalDraft } from "@/server/ai/tools/email";
+import {
+  buildManagerApprovalDraft,
+  sendManagerApprovalDraft,
+} from "@/server/ai/tools/email";
 
 /**
- * MAIL Agent: prepares a manager notification draft from TASK & domain outputs.
- * Never sends emails automatically when human approval is required.
+ * MAIL Agent: prepares and sends a manager notification from TASK & domain outputs.
+ * The email notifies the manager that the request is awaiting their approval;
+ * it does not approve the request or provision anything.
  */
 export async function runMailAgent(
   context: AgentContext,
@@ -21,7 +25,7 @@ export async function runMailAgent(
     throw new Error("MAIL agent requires TASK agent output to reference a created request.");
   }
 
-  const summaryLines: string[] = [];
+  const summaryLines: string[] = [context.requestDescription || context.userMessage];
   if (itAccess) {
     summaryLines.push(`Requested resource: ${itAccess.requestedResource}`);
     if (itAccess.prerequisites.length) {
@@ -34,17 +38,19 @@ export async function runMailAgent(
   if (facilities) {
     summaryLines.push(`Facilities topic: ${facilities.topic}`);
   }
-  if (summaryLines.length === 0) {
-    summaryLines.push(context.userMessage);
-  }
 
   const draft = buildManagerApprovalDraft({
     workflowId: context.workflowId,
-    taskId: task.taskId,
+    requestNumber: task.requestNumber,
     title: task.title,
     category: task.category,
     requesterName: context.user.name,
     summary: summaryLines.join("\n"),
+  });
+
+  const emailResult = await sendManagerApprovalDraft({
+    subject: draft.subject,
+    body: draft.body,
   });
 
   const data: MailAgentOutput = {
@@ -52,14 +58,16 @@ export async function runMailAgent(
     subject: draft.subject,
     draftBody: draft.body,
     isDraft: true,
-    sent: false,
-    blockedReason: "Human approval required before sending manager notifications.",
+    sent: emailResult.sent,
+    ...(emailResult.sent ? {} : { sendError: emailResult.error }),
   };
 
   return {
     agent: "MAIL",
-    status: "WAITING_FOR_APPROVAL",
-    output: `Prepared manager approval email draft for task ${task.taskId} (${data.subject}). Not sent until approved.`,
+    status: "COMPLETED",
+    output: emailResult.sent
+      ? `Sent manager approval email for request ${task.requestNumber} (${data.subject}).`
+      : `Prepared manager approval email draft for request ${task.requestNumber}, but the email could not be sent.`,
     data,
   };
 }

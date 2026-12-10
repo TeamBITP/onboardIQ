@@ -1,8 +1,11 @@
-import { sendManagerRequestEmail } from "@/server/email";
+import {
+  sendManagerEmail,
+  sendManagerRequestEmail,
+} from "@/server/email";
 
 export interface DraftApprovalEmailInput {
   workflowId: string;
-  taskId: string;
+  requestNumber: number;
   title: string;
   category: string;
   requesterName: string;
@@ -10,6 +13,11 @@ export interface DraftApprovalEmailInput {
 }
 
 export interface ApprovalEmailDraft {
+  subject: string;
+  body: string;
+}
+
+export interface ManagerEmailContent {
   subject: string;
   body: string;
 }
@@ -24,7 +32,7 @@ export function buildManagerApprovalDraft(
   const body = [
     `Requester: ${input.requesterName}`,
     `Workflow ID: ${input.workflowId}`,
-    `Task ID: ${input.taskId}`,
+    `Request number: ${input.requestNumber}`,
     `Category: ${input.category}`,
     "",
     "Summary & Prerequisites:",
@@ -35,6 +43,16 @@ export function buildManagerApprovalDraft(
   ].join("\n");
 
   return { subject, body };
+}
+
+/**
+ * Sends an already-rendered manager notification. The caller is responsible
+ * for deciding whether sending is authorized and appropriate.
+ */
+export async function sendManagerApprovalDraft(
+  content: ManagerEmailContent,
+) {
+  return sendManagerEmail(content);
 }
 
 /**

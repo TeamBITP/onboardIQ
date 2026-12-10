@@ -107,7 +107,7 @@ export function Overview({
           value={loading ? "—" : String(knowledgeCount)}
           icon={BookOpen}
           tone="blue"
-          meta="Available in the knowledge base"
+          meta="Local onboarding records"
           onClick={onViewKnowledge}
         />
       </div>
@@ -231,7 +231,7 @@ export function Overview({
             </div>
           )}
           <Button type="button" variant="ghost" className="mt-4 w-full justify-start border-t border-slate-100 px-0 pt-3 text-sm text-teal-700 hover:bg-transparent hover:text-teal-800" onClick={onViewKnowledge}>
-            <BookOpen size={15} /> Browse the knowledge base <ArrowRight size={14} />
+            <BookOpen size={15} /> Browse the notice board <ArrowRight size={14} />
           </Button>
         </Card>
       </div>
