@@ -105,7 +105,7 @@ export function identifyRelevantContact(text: string): ContactKey | null {
     return "manager";
   }
   if (
-    /\b(it\s+service\s+desk|helpdesk|laptop|notebook|work\s+device|company\s+device|wifi|vpn|work\s+network|github|jira|udemy|access|software)\b/.test(
+    /\b(it\s+service\s+desk|it\s+help\s*desk|it\s+desk|it\s+support|it\s+contact|help\s*desk|laptop|notebook|work\s+device|company\s+device|wifi|vpn|work\s+network|github|jira|udemy|access|software)\b/.test(
       lower,
     )
   ) {

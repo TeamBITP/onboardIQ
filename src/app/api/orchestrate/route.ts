@@ -8,9 +8,9 @@ export async function POST(request: NextRequest) {
   if (!session) {
     return NextResponse.json({ error: "Sign in to use the orchestrator." }, { status: 401 });
   }
-  if (session.role !== "user") {
+  if (session.role !== "user" && session.role !== "manager") {
     return NextResponse.json(
-      { error: "Only an employee can start an onboarding workflow." },
+      { error: "Sign in with an employee or manager account to use the assistant." },
       { status: 403 },
     );
   }

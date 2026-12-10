@@ -451,9 +451,24 @@ export function validateFacilitiesModelOutput(
   };
 }
 
+export type RouterContactKey = "buddy" | "manager" | "it" | "hr" | "all";
+
+const VALID_ROUTER_CONTACT_KEYS = new Set<RouterContactKey>([
+  "buddy",
+  "manager",
+  "it",
+  "hr",
+  "all",
+]);
+
 export function validateRouterModelOutput(
   parsed: Record<string, unknown> | null,
-): { intent: Intent; agents: AgentName[]; hasMixedOutOfScope: boolean } | null {
+): {
+  intent: Intent;
+  agents: AgentName[];
+  hasMixedOutOfScope: boolean;
+  contactKey?: RouterContactKey;
+} | null {
   if (!parsed || typeof parsed.intent !== "string" || !Array.isArray(parsed.agents)) {
     return null;
   }
@@ -468,10 +483,20 @@ export function validateRouterModelOutput(
     normalizedIntent === "CLARIFICATION_NEEDED";
   if (!allowsEmpty && agents.length === 0) return null;
 
+  const rawContactKey =
+    typeof parsed.contactKey === "string"
+      ? (parsed.contactKey.trim().toLowerCase() as RouterContactKey)
+      : undefined;
+  const contactKey =
+    rawContactKey && VALID_ROUTER_CONTACT_KEYS.has(rawContactKey)
+      ? rawContactKey
+      : undefined;
+
   return {
     intent: normalizedIntent,
     agents,
     hasMixedOutOfScope: parsed.hasMixedOutOfScope === true,
+    ...(contactKey ? { contactKey } : {}),
   };
 }
 

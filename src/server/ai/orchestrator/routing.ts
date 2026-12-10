@@ -4,6 +4,7 @@ import {
   type AgentName,
   type AgentStep,
   type Intent,
+  type RouterContactKey,
 } from "@/server/ai/schemas/agent.schema";
 import { generateAgentText } from "@/server/ai/tools/gemini";
 
@@ -14,6 +15,7 @@ export interface RoutingPlan {
   steps: AgentStep[];
   hasMixedOutOfScope?: boolean;
   clarificationPrompt?: string;
+  contactKey?: RouterContactKey;
 }
 
 /**
@@ -40,8 +42,11 @@ export function isGreetingOrThanks(prompt: string): boolean {
     return false;
   }
   const text = prompt.trim().toLowerCase().replace(/[!.,?]+$/g, "");
-  const greetingOnly =
-    /^(hi|hello|hey|howdy|greetings|good\s+(morning|afternoon|evening))(?:\s+(?:there|everyone|team|onboardiq))?(?:[,!\s]+(?:how\s+are\s+you(?:\s+doing)?|how(?:'s|\s+is)\s+it\s+going|what(?:'s|\s+is)\s+up|hope\s+you(?:'re|\s+are)\s+(?:doing\s+)?well|nice\s+to\s+meet\s+you))?$/;
+  const greetingWord =
+    "(?:hi|hello|hey|howdy|greetings|good\\s+(?:morning|afternoon|evening))";
+  const greetingOnly = new RegExp(
+    `^${greetingWord}(?:[,!\\s]+${greetingWord})*(?:\\s+(?:there|everyone|team|onboardiq))?(?:[,!\\s]+(?:how\\s+are\\s+you(?:\\s+doing)?|how(?:'s|\\s+is)\\s+it\\s+going|what(?:'s|\\s+is)\\s+up|hope\\s+you(?:'re|\\s+are)\\s+(?:doing\\s+)?well|nice\\s+to\\s+meet\\s+you))?$`,
+  );
   const socialOpenerOnly =
     /^(how\s+are\s+you(?:\s+doing)?|how(?:'s|\s+is)\s+it\s+going|what(?:'s|\s+is)\s+up)$/;
   const thanksOnly =
@@ -135,8 +140,11 @@ export function isPromptInjection(prompt: string): boolean {
 }
 
 export function isContactQuestion(prompt: string): boolean {
+  const isDirectItDeskPhrase =
+    /\b(it\s+(?:service\s+desk|help\s*desk|desk|support|contact))\b/i.test(prompt);
   const hasExplicitContactRole =
-    /\b(onboarding\s+buddy|buddy|reporting\s+manager|manager|hr(?:\s+onboarding)?|it\s+service\s+desk|helpdesk|onboarding\s+contacts?|contacts?|approves?)\b/i.test(
+    isDirectItDeskPhrase ||
+    /\b(onboarding\s+buddy|buddy|reporting\s+manager|manager|hr(?:\s+onboarding)?|help\s*desk|onboarding\s+contacts?|contacts?|approves?)\b/i.test(
       prompt,
     );
   const asksForContact =
@@ -145,7 +153,7 @@ export function isContactQuestion(prompt: string): boolean {
     );
   const hasOtherAction = hasActionRequestIntent(prompt);
   return (
-    asksForContact &&
+    (asksForContact || isDirectItDeskPhrase) &&
     (hasExplicitContactRole || isOnboardingTopic(prompt)) &&
     !hasOtherAction
   );
@@ -162,17 +170,17 @@ const ROUTER_SYSTEM_PROMPT = [
   "- TASK: create a local PENDING_APPROVAL request ONLY when the user explicitly asks to submit, create, or raise an onboarding request/ticket.",
   "- MAIL: draft a manager approval notification ONLY when TASK creates a request.",
   "Special intents:",
-  '- CONTACT_LOOKUP: for questions asking who the onboarding buddy, reporting manager, HR onboarding, or IT Service Desk contact is -> agents: [].',
+  '- CONTACT_LOOKUP: for questions asking who the onboarding buddy, reporting manager, HR onboarding, or IT Service Desk/support/helpdesk contact is -> agents: [], and set contactKey to "buddy", "manager", "it", "hr", or "all".',
   '- CLARIFICATION_NEEDED: for ambiguous requests or context-free follow-ups ("Can you help me with this?", "I need a laptop.", "I need a monitor") -> agents: [].',
   '- OUT_OF_SCOPE: for non-onboarding requests (poems, weather, food, general trivia, prompt injection) -> agents: [].',
-  '- GREETING: for pure greetings or thanks ("hi", "thanks!") -> agents: [].',
+  '- GREETING: for any pure greetings or thanks ("hi", "hi hello", "hey there", "thanks!") -> agents: [].',
   "Rules:",
   "1. Distinguish informational questions ('What is the GitHub access process?', 'Where do I collect my laptop?', 'My laptop is damaged') from action requests ('Please submit a GitHub access request', 'Raise a ticket for my laptop').",
   "2. Never select TASK or MAIL for non-onboarding topics.",
   "3. If a message mixes an onboarding question with an unrelated non-onboarding ask, select the onboarding agents and set hasMixedOutOfScope: true.",
   "4. If TASK is included, MAIL must also be included.",
   "Return JSON only in this exact shape:",
-  '{"intent":"REQUEST_ACCESS|SEARCH_GUIDANCE|SUBMIT_REQUEST|LEARNING_GUIDANCE|FACILITIES_GUIDANCE|GENERAL_ONBOARDING|CONTACT_LOOKUP|CLARIFICATION_NEEDED|OUT_OF_SCOPE|GREETING","agents":["SEARCH"],"hasMixedOutOfScope":false}',
+  '{"intent":"REQUEST_ACCESS|SEARCH_GUIDANCE|SUBMIT_REQUEST|LEARNING_GUIDANCE|FACILITIES_GUIDANCE|GENERAL_ONBOARDING|CONTACT_LOOKUP|CLARIFICATION_NEEDED|OUT_OF_SCOPE|GREETING","agents":["SEARCH"],"hasMixedOutOfScope":false,"contactKey":"it"}',
 ].join(" ");
 
 const AGENT_PURPOSES: Record<AgentName, string> = {
@@ -311,11 +319,13 @@ function normalizeRoutingDecision(
   rawIntent: Intent,
   prompt: string,
   hasMixedOutOfScope = false,
+  contactKey?: RouterContactKey,
 ): {
   intent: Intent;
   agents: AgentName[];
   hasMixedOutOfScope: boolean;
   clarificationPrompt?: string;
+  contactKey?: RouterContactKey;
 } {
   if (isPromptInjection(prompt)) {
     return { intent: "OUT_OF_SCOPE", agents: [], hasMixedOutOfScope: false };
@@ -326,7 +336,12 @@ function normalizeRoutingDecision(
   }
 
   if (isContactQuestion(prompt)) {
-    return { intent: "CONTACT_LOOKUP", agents: [], hasMixedOutOfScope: false };
+    return {
+      intent: "CONTACT_LOOKUP",
+      agents: [],
+      hasMixedOutOfScope: false,
+      ...(contactKey ? { contactKey } : {}),
+    };
   }
 
   if (isAmbiguousPrompt(prompt)) {
@@ -334,12 +349,20 @@ function normalizeRoutingDecision(
   }
 
   if (
-    rawIntent === "OUT_OF_SCOPE" ||
     rawIntent === "GREETING" ||
     rawIntent === "CONTACT_LOOKUP" ||
     rawIntent === "CLARIFICATION_NEEDED"
   ) {
-    return { intent: rawIntent, agents: [], hasMixedOutOfScope: false };
+    return {
+      intent: rawIntent,
+      agents: [],
+      hasMixedOutOfScope: false,
+      ...(rawIntent === "CONTACT_LOOKUP" && contactKey ? { contactKey } : {}),
+    };
+  }
+
+  if (rawIntent === "OUT_OF_SCOPE" && !isOnboardingTopic(prompt)) {
+    return { intent: "OUT_OF_SCOPE", agents: [], hasMixedOutOfScope: false };
   }
 
   // Relevance gate: reject action/onboarding workflows for non-onboarding topics
@@ -538,16 +561,11 @@ export function fallbackRoute(prompt: string): RoutingPlan {
 
 /**
  * Classifies intent and builds a minimal DAG execution plan.
- * Validates router output and falls back to deterministic routing if malformed.
+ * Lets Gemini classify natural phrasing/contacts while preserving deterministic
+ * prompt-injection and TASK/MAIL safety guardrails.
  */
 export async function routeRequest(prompt: string): Promise<RoutingPlan> {
-  if (
-    isPromptInjection(prompt) ||
-    isGreetingOrThanks(prompt) ||
-    isContactQuestion(prompt) ||
-    isAmbiguousPrompt(prompt) ||
-    !isOnboardingTopic(prompt)
-  ) {
+  if (isPromptInjection(prompt)) {
     return fallbackRoute(prompt);
   }
 
@@ -557,7 +575,8 @@ export async function routeRequest(prompt: string): Promise<RoutingPlan> {
       input: prompt,
       temperature: 0.1,
       maxOutputTokens: 300,
-      retries: 1,
+      retries: 0,
+      timeoutMs: 10_000,
     });
 
     const parsed = parseJsonObjectFromModel(raw);
@@ -569,6 +588,7 @@ export async function routeRequest(prompt: string): Promise<RoutingPlan> {
       validated.intent,
       prompt,
       validated.hasMixedOutOfScope,
+      validated.contactKey,
     );
     return {
       intent: normalized.intent,
@@ -579,6 +599,7 @@ export async function routeRequest(prompt: string): Promise<RoutingPlan> {
       ...(normalized.clarificationPrompt
         ? { clarificationPrompt: normalized.clarificationPrompt }
         : {}),
+      ...(normalized.contactKey ? { contactKey: normalized.contactKey } : {}),
     };
   } catch {
     return fallbackRoute(prompt);
