@@ -1,5 +1,6 @@
 import { Command } from "lucide-react";
 import { useState, type FormEvent } from "react";
+import { Input } from "@/components/ui/input";
 
 export interface LoginScreenProps {
   email: string;
@@ -11,9 +12,6 @@ export interface LoginScreenProps {
   onSignIn: (event: FormEvent<HTMLFormElement>) => void;
   onSignUp: (event: FormEvent<HTMLFormElement>, name: string, email: string, password: string) => void;
 }
-
-const fieldClassName =
-  "mt-2 w-full rounded-lg border border-border bg-white px-3 py-2.5 text-sm text-foreground shadow-sm outline-none transition placeholder:text-muted-foreground focus:border-primary focus:ring-2 focus:ring-primary/20 disabled:cursor-not-allowed disabled:bg-muted";
 
 export function LoginScreen({
   email,
@@ -68,13 +66,13 @@ export function LoginScreen({
           {!isSignIn && (
             <label className="block text-sm font-medium text-foreground">
               Full name
-              <input className={fieldClassName} name="name" autoComplete="name" required value={name} onChange={(event) => setName(event.target.value)} />
+              <Input className="mt-2" name="name" autoComplete="name" required value={name} onChange={(event) => setName(event.target.value)} />
             </label>
           )}
           <label className="block text-sm font-medium text-foreground">
             Email
-            <input
-              className={fieldClassName}
+            <Input
+              className="mt-2"
               name="email"
               type="email"
               autoComplete="email"
@@ -86,8 +84,8 @@ export function LoginScreen({
           </label>
           <label className="block text-sm font-medium text-foreground">
             Password
-            <input
-              className={fieldClassName}
+            <Input
+              className="mt-2"
               name="password"
               type="password"
               autoComplete={isSignIn ? "current-password" : "new-password"}

@@ -4,6 +4,7 @@ import { ArrowRight, MapPin, X } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { DEMO_LOCATION, REQUEST_CATEGORIES } from "@/lib/constants";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 
 export interface RequestModalProps {
   preset?: { title: string; category: string };
@@ -70,7 +71,7 @@ export function RequestModal({ preset, onClose, onSubmit }: RequestModalProps) {
         </p>
         <label className="grid gap-1.5 text-sm font-semibold text-[#14243D]">
           Request title
-          <input
+          <Input
             required
             maxLength={120}
             autoFocus={!preset}
@@ -78,7 +79,7 @@ export function RequestModal({ preset, onClose, onSubmit }: RequestModalProps) {
             value={title}
             onChange={(event) => setTitle(event.target.value)}
             placeholder="e.g. Register for cab service"
-            className="h-10 rounded-md border border-slate-200 px-3 text-sm font-normal outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-100"
+            className="font-normal"
           />
         </label>
         <label className="grid gap-1.5 text-sm font-semibold text-[#14243D]">

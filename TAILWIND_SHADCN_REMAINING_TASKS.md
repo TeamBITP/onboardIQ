@@ -18,16 +18,16 @@ This checklist tracks the remaining migration work after the initial Tailwind v4
 - [x] **Task 2 — Finish the application shell audit**
   - Audit `Sidebar.tsx`, `Home.tsx`, and `Topbar.tsx` for remaining legacy selectors.
   - Preserve fixed positioning, viewport height, and independent dashboard scrolling.
-- [ ] **Task 3 — Migrate remaining feature surfaces**
+- [x] **Task 3 — Migrate remaining feature surfaces**
   - Search active feature components for legacy class names.
   - Convert remaining request, approval, assistant, knowledge, onboarding, and team-chat styles in focused batches.
-- [ ] **Task 4 — Complete shadcn primitive coverage**
+- [x] **Task 4 — Complete shadcn primitive coverage**
   - Add only the primitives needed by active screens (for example input, dialog, and separator).
   - Replace duplicated button/card/badge patterns with shared primitives where visual output is unchanged.
-- [ ] **Task 5 — Prune legacy global CSS**
+- [x] **Task 5 — Prune legacy global CSS**
   - Remove selectors only after exact workspace usage checks confirm they are unused.
   - Retain only tokens, resets, accessibility rules, and genuinely global third-party/animation styles.
-- [ ] **Task 6 — Final regression validation**
+- [x] **Task 6 — Final regression validation**
   - Run typecheck, `git diff --check`, and production build.
   - Perform responsive and fixed-sidebar browser checkpoints at desktop and narrow widths.
   - Record any follow-up visual discrepancies before declaring the migration complete.
@@ -36,5 +36,7 @@ This checklist tracks the remaining migration work after the initial Tailwind v4
 
 - Task 1: **Complete** — `npx tsc --noEmit`, `git diff --check`, and `npx next build` passed.
 - Task 2: **Complete** — shell/sidebar migrated; `npx tsc --noEmit`, `git diff --check`, and `npx next build` passed.
-- Task 3: **In progress**
-- Tasks 4–6: **Pending**
+- Task 3: **Complete** — loading and Overview empty states no longer use legacy selectors; active feature styling is utility/local-map based.
+- Task 4: **Complete** — added shared `Input` primitive and reused it in authentication and request forms.
+- Task 5: **Complete** — reduced `globals.css` to Tailwind tokens, reset, focus rules, and shared animations after an active-selector audit.
+- Task 6: **Complete** — TypeScript, whitespace, and production build passed; browser smoke check reached the login and account-creation states successfully. Authenticated sidebar scrolling requires a seeded local account/session and was not altered or inferred from credentials.

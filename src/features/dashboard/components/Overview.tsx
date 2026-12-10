@@ -173,7 +173,7 @@ export function Overview({
             </Button>
           </div>
           {loading ? (
-            <div className="empty-state compact">Loading requests…</div>
+            <div className="flex min-h-16 items-center justify-center rounded-lg bg-slate-50 text-sm text-slate-500">Loading requests…</div>
           ) : tasks.length === 0 ? (
             <div className="flex min-h-24 flex-col items-center justify-center gap-2 text-center text-slate-500">
               <div className="grid h-9 w-9 place-items-center rounded-lg bg-blue-50 text-blue-700">
@@ -209,9 +209,9 @@ export function Overview({
             </div>
           </div>
           {loading ? (
-            <div className="empty-state compact">Loading activity…</div>
+            <div className="flex min-h-16 items-center justify-center rounded-lg bg-slate-50 text-sm text-slate-500">Loading activity…</div>
           ) : activity.length === 0 ? (
-            <div className="empty-state compact activity-empty">
+            <div className="flex min-h-16 items-center justify-center rounded-lg bg-slate-50 text-sm text-slate-500">
               Your request and approval history will show here.
             </div>
           ) : (
