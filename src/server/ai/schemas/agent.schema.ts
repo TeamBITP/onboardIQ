@@ -138,7 +138,8 @@ export interface MailAgentOutput {
   subject: string;
   draftBody: string;
   isDraft: true;
-  sent: false;
+  sent: boolean;
+  sendError?: string;
   blockedReason?: string;
 }
 

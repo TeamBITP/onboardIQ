@@ -96,7 +96,9 @@ function buildVerifiedTaskConfirmation(state: WorkflowState): string | null {
 
   const mail = state.agentOutputs.MAIL;
   const mailSentence = mail
-    ? " A notification draft is ready and will not be sent until approved."
+    ? mail.sent
+      ? " A manager notification email was sent; the request still requires approval."
+      : ` The manager notification email could not be sent${mail.sendError ? `: ${mail.sendError}` : "."} The request remains available for approval.`
     : "";
 
   return `Done. I've created request ${task.taskId} (${task.title}), ${statusText}.${mailSentence}`;

@@ -3,11 +3,15 @@ import type {
   AgentResult,
   MailAgentOutput,
 } from "@/server/ai/schemas/agent.schema";
-import { buildManagerApprovalDraft } from "@/server/ai/tools/email";
+import {
+  buildManagerApprovalDraft,
+  sendManagerApprovalDraft,
+} from "@/server/ai/tools/email";
 
 /**
- * MAIL Agent: prepares a manager notification draft from TASK & domain outputs.
- * Never sends emails automatically when human approval is required.
+ * MAIL Agent: prepares and sends a manager notification from TASK & domain outputs.
+ * The email notifies the manager that the request is awaiting their approval;
+ * it does not approve the request or provision anything.
  */
 export async function runMailAgent(
   context: AgentContext,
@@ -47,19 +51,26 @@ export async function runMailAgent(
     summary: summaryLines.join("\n"),
   });
 
+  const emailResult = await sendManagerApprovalDraft({
+    subject: draft.subject,
+    body: draft.body,
+  });
+
   const data: MailAgentOutput = {
     recipientRole: "manager",
     subject: draft.subject,
     draftBody: draft.body,
     isDraft: true,
-    sent: false,
-    blockedReason: "Human approval required before sending manager notifications.",
+    sent: emailResult.sent,
+    ...(emailResult.sent ? {} : { sendError: emailResult.error }),
   };
 
   return {
     agent: "MAIL",
-    status: "WAITING_FOR_APPROVAL",
-    output: `Prepared manager approval email draft for task ${task.taskId} (${data.subject}). Not sent until approved.`,
+    status: "COMPLETED",
+    output: emailResult.sent
+      ? `Sent manager approval email for task ${task.taskId} (${data.subject}).`
+      : `Prepared manager approval email draft for task ${task.taskId}, but it could not be sent: ${emailResult.error}`,
     data,
   };
 }
