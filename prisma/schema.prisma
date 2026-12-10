@@ -19,6 +19,7 @@ model KnowledgeItem {
 }
 
 model OnboardingTask {
+  requestNumber Int      @unique @default(autoincrement())
   id          String   @id @default(cuid())
   title       String
   description String
@@ -97,4 +98,12 @@ model OnboardingCompletion {
   step     String
 
   @@id([username, step])
+}
+
+model Notice {
+  id          Int    @id @default(autoincrement())
+  title       String
+  description String
+  priority    String @default("medium")
+  section     String @default("manager")
 }

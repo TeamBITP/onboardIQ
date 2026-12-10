@@ -6,10 +6,11 @@ import {
   loadManagerContacts,
   pickPrimaryContact,
 } from "@/server/ai/contacts";
-import { routeRequest } from "@/server/ai/orchestrator/routing";
+import { fallbackRoute, routeRequest } from "@/server/ai/orchestrator/routing";
 import { createWorkflowState, type WorkflowState } from "@/server/ai/orchestrator/state";
 import {
   buildDeterministicSummary,
+  buildVerifiedTaskConfirmation,
   synthesizeFinalResponse,
 } from "@/server/ai/orchestrator/synthesizer";
 import { executeWorkflowDag, type AgentRunner } from "@/server/ai/orchestrator/workflow";
@@ -24,6 +25,8 @@ import type {
 import type { WorkflowProgress } from "@/types";
 
 export interface OrchestratorResponse {
+  needsRequestDescription?: boolean;
+  requestConfirmation?: string;
   workflowId: string;
   userMessage: string;
   intent: Intent;
@@ -203,15 +206,22 @@ function buildOutOfScopeReply(): string {
  */
 export async function orchestrateOnboardingRequest(params: {
   prompt: string;
+  requestDescription?: string;
   user: SessionUser;
   onProgress?: (event: WorkflowProgress) => void;
   customRunners?: Partial<Record<AgentName, AgentRunner>>;
 }): Promise<OrchestratorResponse> {
   const workflowId = `ONB-${randomUUID().slice(0, 8).toUpperCase()}`;
   params.onProgress?.({ type: "routing" });
-  const plan = await routeRequest(params.prompt);
+  const genericRequest = /^(?:(?:can|could|would) you\s+)?(?:please\s+)?(?:raise|create|submit|open|file)\s+(?:a\s+)?(?:request|ticket)(?:\s+for me)?[.?!\s]*$/i.test(params.prompt);
+  const workflowPrompt = genericRequest ? "Raise an onboarding support request" : params.prompt;
+  const explicitPlan = fallbackRoute(workflowPrompt);
+  const plan = explicitPlan.agents.includes("TASK") ? explicitPlan : await routeRequest(workflowPrompt);
+  const requestDescription = params.requestDescription?.trim();
+  const needsRequestDescription = plan.agents.includes("TASK") && !requestDescription;
 
   if (
+    needsRequestDescription ||
     plan.intent === "GREETING" ||
     plan.intent === "CONTACT_LOOKUP" ||
     plan.intent === "CLARIFICATION_NEEDED" ||
@@ -219,8 +229,9 @@ export async function orchestrateOnboardingRequest(params: {
   ) {
     params.onProgress?.({ type: "plan", steps: [] });
     params.onProgress?.({ type: "summarizing" });
-    const summary =
-      plan.intent === "GREETING"
+    const summary = needsRequestDescription
+      ? "**Okay, please provide a description.**"
+      : plan.intent === "GREETING"
         ? buildGreetingReply(params.prompt)
         : plan.intent === "CONTACT_LOOKUP"
           ? await buildContactLookupReply(params.prompt)
@@ -230,6 +241,7 @@ export async function orchestrateOnboardingRequest(params: {
 
     return {
       workflowId,
+      ...(needsRequestDescription ? { needsRequestDescription } : {}),
       userMessage: params.prompt,
       intent: plan.intent,
       agents: [],
@@ -247,7 +259,8 @@ export async function orchestrateOnboardingRequest(params: {
 
   const state = createWorkflowState({
     workflowId,
-    userMessage: params.prompt,
+    userMessage: workflowPrompt,
+    requestDescription,
     user: params.user,
     intent: plan.intent,
     selectedAgents: plan.agents,
@@ -280,11 +293,12 @@ export async function orchestrateOnboardingRequest(params: {
 
   return {
     workflowId: state.workflowId,
-    userMessage: state.userMessage,
+    userMessage: params.prompt,
     intent: state.intent,
     agents: state.selectedAgents,
     requiresApproval: state.requiresApproval,
     summary: state.finalResponse,
+    requestConfirmation: buildVerifiedTaskConfirmation(state) ?? undefined,
     steps: state.plan,
     status: state.status,
     executions,

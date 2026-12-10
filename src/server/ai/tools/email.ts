@@ -5,7 +5,7 @@ import {
 
 export interface DraftApprovalEmailInput {
   workflowId: string;
-  taskId: string;
+  requestNumber: number;
   title: string;
   category: string;
   requesterName: string;
@@ -32,7 +32,7 @@ export function buildManagerApprovalDraft(
   const body = [
     `Requester: ${input.requesterName}`,
     `Workflow ID: ${input.workflowId}`,
-    `Task ID: ${input.taskId}`,
+    `Request number: ${input.requestNumber}`,
     `Category: ${input.category}`,
     "",
     "Summary & Prerequisites:",

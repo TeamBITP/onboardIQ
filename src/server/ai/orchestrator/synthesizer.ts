@@ -63,7 +63,7 @@ const RECOGNIZED_TASK_STATUSES = new Set([
 
 function getVerifiedCreatedTask(
   state: WorkflowState,
-): { taskId: string; title: string; status: string } | null {
+): { requestNumber: number; status: string } | null {
   const taskExecStatus = state.executions.TASK?.status;
   const candidate = state.createdTask
     ? state.createdTask
@@ -74,34 +74,33 @@ function getVerifiedCreatedTask(
 
   if (!candidate) return null;
 
-  const taskId = typeof candidate.taskId === "string" ? candidate.taskId.trim() : "";
-  const title = typeof candidate.title === "string" ? candidate.title.trim() : "";
+  const requestNumber = candidate.requestNumber;
   const status = typeof candidate.status === "string" ? candidate.status.trim() : "";
 
-  if (!taskId || !title || !RECOGNIZED_TASK_STATUSES.has(status)) {
+  if (!Number.isInteger(requestNumber) || !RECOGNIZED_TASK_STATUSES.has(status)) {
     return null;
   }
 
-  return { taskId, title, status };
+  return { requestNumber, status };
 }
 
-function buildVerifiedTaskConfirmation(state: WorkflowState): string | null {
+export function buildVerifiedTaskConfirmation(state: WorkflowState): string | null {
   const task = getVerifiedCreatedTask(state);
   if (!task) return null;
 
   const statusText =
     task.status === "PENDING_APPROVAL"
-      ? "pending your manager's approval"
-      : `status: ${task.status}`;
+      ? "It's pending your manager's approval."
+      : `Status: ${task.status.toLowerCase().replaceAll("_", " ")}.`;
 
   const mail = state.agentOutputs.MAIL;
   const mailSentence = mail
     ? mail.sent
-      ? " A manager notification email was sent; the request still requires approval."
-      : ` The manager notification email could not be sent${mail.sendError ? `: ${mail.sendError}` : "."} The request remains available for approval.`
+      ? " Your manager was notified by email."
+      : " The notification email could not be sent."
     : "";
 
-  return `Done. I've created request ${task.taskId} (${task.title}), ${statusText}.${mailSentence}`;
+  return `Request ${task.requestNumber} was submitted. ${statusText}${mailSentence}`;
 }
 
 function collectRetrievedInformation(state: WorkflowState): RetrievedTopicInfo[] {

@@ -50,7 +50,7 @@ export function RequestRow({ task, canDecide, canComplete, selected, onUpdate }:
         <span className="request-icon"><ClipboardList size={18} aria-hidden="true" /></span>
         <span className="request-entry-copy">
           <span className="request-title-row"><strong>{title}</strong><StatusBadge status={task.status} /></span>
-          <span className="request-entry-meta">{name}{requester?.department ? ` · ${department}` : ""}<span aria-hidden="true"> · </span>{task.category} · {shortDate(task.createdAt)}</span>
+          <span className="request-entry-meta">{name}{requester?.department ? ` · ${department}` : ""}<span aria-hidden="true"> · </span>Request {task.requestNumber} · {task.category} · {shortDate(task.createdAt)}</span>
         </span>
         <span className="request-entry-toggle">Details <ChevronDown size={16} aria-hidden="true" /></span>
       </summary>

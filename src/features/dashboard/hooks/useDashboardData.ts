@@ -12,6 +12,7 @@ import type { Activity, KnowledgeItem, SessionUser, Task } from "@/types";
 
 export interface UseDashboardDataOptions {
   user: SessionUser | null;
+  linkedRequestId?: string;
   onUnauthorized: (message: string) => void;
   onNotice: (message: string) => void;
 }
@@ -21,6 +22,7 @@ export interface UseDashboardDataOptions {
  */
 export function useDashboardData({
   user,
+  linkedRequestId,
   onUnauthorized,
   onNotice,
 }: UseDashboardDataOptions) {
@@ -50,9 +52,9 @@ export function useDashboardData({
 
   useEffect(() => {
     if (user) {
-      void refresh();
+      void refresh(linkedRequestId);
     }
-  }, [refresh, user]);
+  }, [linkedRequestId, refresh, user]);
 
   const createRequest = useCallback(
     async (payload: CreateRequestPayload) => {

@@ -1,4 +1,3 @@
-import { formatContactLine, getContactByKey } from "@/server/ai/contacts";
 import type {
   AgentContext,
   AgentResult,
@@ -110,43 +109,6 @@ export function buildHumanReadableTitle(context: AgentContext): string {
   return title.slice(0, 120);
 }
 
-function buildStructuredDescription(
-  title: string,
-  category: "Facilities" | "IT & Access" | "Learning" | "Other",
-  context: AgentContext,
-): string {
-  const itAccess = context.upstreamOutputs.IT_ACCESS;
-  const facilities = context.upstreamOutputs.FACILITIES;
-  const learning = context.upstreamOutputs.LEARNING;
-
-  const requestedSummary = itAccess
-    ? /^laptop$/i.test(normalizeResourceName(itAccess.requestedResource))
-      ? "Laptop"
-      : `${normalizeResourceName(itAccess.requestedResource)} access`
-    : facilities && facilities.sourcesUsed.length > 0
-      ? facilities.topic
-      : learning && learning.sourcesUsed.length > 0
-        ? extractLearningPhrase(context.userMessage, learning.recommendedCourses)
-        : title;
-
-  const contactKey =
-    category === "IT & Access" ? "it" : category === "Learning" ? "hr" : "buddy";
-  const contactLine = formatContactLine(getContactByKey(contactKey)).replace(/^- /, "");
-
-  const lines = [
-    `Requested: ${requestedSummary}`,
-    `Requested by: ${context.user.username}`,
-    `Contact: ${contactLine} (demo)`,
-    "Status: Pending manager approval",
-  ];
-
-  if (itAccess?.prerequisites.length) {
-    lines.push(`Prerequisites: ${itAccess.prerequisites.join("; ")}`);
-  }
-
-  return lines.join("\n");
-}
-
 /**
  * TASK Agent: creates a local PENDING_APPROVAL OnboardingTask using upstream agent outputs.
  */
@@ -163,9 +125,10 @@ export async function runTaskAgent(
     return {
       agent: "TASK",
       status: "WAITING_FOR_APPROVAL",
-      output: `Using existing local request ${existing.taskId} (${existing.category}) with status ${existing.status}. Human approval is required.`,
+      output: `Request ${existing.requestNumber} is pending manager approval.`,
       data: {
         taskId: existing.taskId,
+        requestNumber: existing.requestNumber,
         title: existing.title,
         category: existing.category,
         status: existing.status,
@@ -183,7 +146,8 @@ export async function runTaskAgent(
         : "Other";
 
   const title = buildHumanReadableTitle(context);
-  const description = buildStructuredDescription(title, category, context);
+  const description = context.requestDescription?.trim();
+  if (!description) throw new Error("A request description is required.");
 
   let toolCalls: import("@/server/ai/schemas/agent.schema").ToolCallRecord[] = [];
   if (!context.createdTask) {
@@ -221,6 +185,7 @@ export async function runTaskAgent(
     });
     return {
       taskId: task.id,
+      requestNumber: task.requestNumber,
       title: task.title,
       category: task.category,
       status: task.status,
@@ -241,6 +206,7 @@ export async function runTaskAgent(
 
   const data: TaskAgentOutput = {
     taskId: task.taskId,
+    requestNumber: task.requestNumber,
     title: task.title,
     category: task.category,
     status: task.status,

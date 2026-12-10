@@ -1,7 +1,6 @@
 import { Type, type FunctionDeclaration } from "@google/genai";
 import { normalizeResourceName } from "@/server/ai/agents/task.agent";
 import {
-  formatContactLine,
   getContactByKey,
   loadManagerContactsWithStatus,
   type ContactKey,
@@ -241,6 +240,9 @@ export function createAgentTools(deps: AgentToolDependencies = {}): Record<ToolN
           throw new Error("Request creation is only permitted for explicit onboarding action requests.");
         }
 
+        const description = context.requestDescription?.trim();
+        if (!description) throw new Error("A request description is required.");
+
         if (context.createdTask) {
           const existingResult: CreateRequestToolResult = {
             created: false,
@@ -252,28 +254,9 @@ export function createAgentTools(deps: AgentToolDependencies = {}): Record<ToolN
 
         const performCreate = async (): Promise<WorkflowCreatedTask> => {
           const title = buildToolTaskTitle(args.resource, args.category);
-          const contactKey: Exclude<ContactKey, "manager"> =
-            args.category === "IT & Access"
-              ? "it"
-              : args.category === "Learning"
-                ? "hr"
-                : "buddy";
-          const contactLine = formatContactLine(getContactByKey(contactKey)).replace(
-            /^- /,
-            "",
-          );
-
-          const descriptionLines = [
-            `Requested: ${args.resource}`,
-            `Requested by: ${context.user.username}`,
-            `Contact: ${contactLine} (demo)`,
-            "Status: Pending manager approval",
-            ...(args.reason ? [`Details: ${args.reason}`] : []),
-          ];
-
           const task = await createTaskFn({
             title,
-            description: descriptionLines.join("\n"),
+            description,
             category: args.category,
             workflowId: context.workflowId,
             username: context.user.username,
@@ -281,6 +264,7 @@ export function createAgentTools(deps: AgentToolDependencies = {}): Record<ToolN
 
           return {
             taskId: task.id,
+            requestNumber: task.requestNumber,
             title: task.title,
             category: task.category,
             status: task.status,

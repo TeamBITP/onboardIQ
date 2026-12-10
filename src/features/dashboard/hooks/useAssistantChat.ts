@@ -1,47 +1,78 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { sendOrchestratePrompt } from "@/features/dashboard/api";
 import { INITIAL_ASSISTANT_MESSAGE } from "@/lib/constants";
 import type { ChatMessage, WorkflowProgress } from "@/types";
 
 export interface UseAssistantChatOptions {
+  username?: string;
   onTaskCreated?: () => Promise<void> | void;
 }
 
 /**
  * Manages AI assistant chat messages, draft query, and orchestrator requests.
  */
-export function useAssistantChat({ onTaskCreated }: UseAssistantChatOptions = {}) {
+export function useAssistantChat({ username, onTaskCreated }: UseAssistantChatOptions = {}) {
   const [messages, setMessages] = useState<ChatMessage[]>([INITIAL_ASSISTANT_MESSAGE]);
   const [query, setQuery] = useState("");
   const [progress, setProgress] = useState<WorkflowProgress[]>([]);
   const [sending, setSending] = useState(false);
 
+  const [pendingPrompt, setPendingPrompt] = useState<string>();
+  const activeConversation = useRef(0);
+  const inFlight = useRef(false);
+
+  useEffect(() => {
+    activeConversation.current += 1;
+    inFlight.current = false;
+    setPendingPrompt(undefined);
+    setMessages([INITIAL_ASSISTANT_MESSAGE]);
+    setQuery("");
+    setProgress([]);
+    setSending(false);
+  }, [username]);
+
   const sendMessage = useCallback(
     async (text = query) => {
       const clean = text.trim();
-      if (!clean || sending) return;
+      if (!clean || inFlight.current) return;
+
+      const conversation = activeConversation.current;
 
       setMessages((current) => [...current, { role: "user", text: clean }]);
       setQuery("");
       setProgress([]);
+      if (pendingPrompt && /^(?:cancel|never mind|nevermind)[.!]?$/i.test(clean)) {
+        setPendingPrompt(undefined);
+        setMessages((current) => [...current, { role: "assistant", text: "Okay. I've canceled the request." }]);
+        return;
+      }
+
+      inFlight.current = true;
       setSending(true);
       try {
-        const data = await sendOrchestratePrompt(clean, (event) => setProgress((current) => [...current, event]));
-        const waiting =
-          data.status === "WAITING_FOR_APPROVAL" &&
-          !/pending your manager's approval/i.test(data.summary)
-            ? " Human approval is required before sensitive action can proceed."
-            : "";
+        const data = await sendOrchestratePrompt(
+          pendingPrompt ?? clean,
+          (event) => {
+            if (activeConversation.current === conversation) {
+              setProgress((current) => [...current, event]);
+            }
+          },
+          pendingPrompt ? clean : undefined,
+        );
+        if (activeConversation.current !== conversation) return;
+
+        setPendingPrompt(data.needsRequestDescription ? pendingPrompt ?? clean : undefined);
+        if (data.needsRequestDescription) setProgress([]);
 
         setMessages((current) => [
           ...current,
           {
             role: "assistant",
-            text: `${data.summary}${waiting}`,
+            text: data.summary,
             sources: data.sources,
-            workflow: data,
+            workflow: data.needsRequestDescription ? undefined : data,
           },
         ]);
 
@@ -54,6 +85,7 @@ export function useAssistantChat({ onTaskCreated }: UseAssistantChatOptions = {}
           void Promise.resolve().then(onTaskCreated).catch(() => {});
         }
       } catch (error) {
+        if (activeConversation.current !== conversation) return;
         setMessages((current) => [
           ...current,
           {
@@ -62,14 +94,18 @@ export function useAssistantChat({ onTaskCreated }: UseAssistantChatOptions = {}
           },
         ]);
       } finally {
-        setSending(false);
+        if (activeConversation.current === conversation) {
+          inFlight.current = false;
+          setSending(false);
+        }
       }
     },
-    [onTaskCreated, query, sending],
+    [onTaskCreated, pendingPrompt, query],
   );
 
   return {
     messages,
+    awaitingDescription: Boolean(pendingPrompt),
     query,
     sending,
     progress,

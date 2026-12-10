@@ -19,6 +19,7 @@ export interface WorkflowError {
 export interface WorkflowState {
   workflowId: string;
   userMessage: string;
+  requestDescription?: string;
   user: SessionUser;
   intent: Intent;
   selectedAgents: AgentName[];
@@ -39,6 +40,7 @@ export interface WorkflowState {
 export function createWorkflowState(params: {
   workflowId: string;
   userMessage: string;
+  requestDescription?: string;
   user: SessionUser;
   intent: Intent;
   selectedAgents: AgentName[];
@@ -58,6 +60,7 @@ export function createWorkflowState(params: {
   return {
     workflowId: params.workflowId,
     userMessage: params.userMessage,
+    requestDescription: params.requestDescription,
     user: params.user,
     intent: params.intent,
     selectedAgents: params.selectedAgents,
@@ -95,6 +98,7 @@ export function buildAgentContext(state: WorkflowState, step: AgentStep): AgentC
   return {
     workflowId: state.workflowId,
     userMessage: state.userMessage,
+    requestDescription: state.requestDescription,
     user: state.user,
     intent: state.intent,
     upstreamOutputs,

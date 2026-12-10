@@ -31,7 +31,7 @@ const SECTION_TO_PARAM: Record<Section, string> = {
   "My requests": "requests",
   Approvals: "approvals",
   "Employee tracking": "employee-tracking",
-  "Knowledge base": "knowledge",
+  "Notice board": "knowledge",
   Chat: "chat",
 };
 
@@ -42,7 +42,7 @@ const PARAM_TO_SECTION: Record<string, Section> = {
   requests: "My requests",
   approvals: "Approvals",
   "employee-tracking": "Employee tracking",
-  knowledge: "Knowledge base",
+  knowledge: "Notice board",
   chat: "Chat",
 };
 
@@ -68,7 +68,7 @@ export function Home() {
   const searchParams = useSearchParams();
   const [notice, setNotice] = useState("");
   const [requestForm, setRequestForm] = useState<"general" | OnboardingRequest | null>(null);
-  const [selectedRequestId, setSelectedRequestId] = useState<string>();
+  const selectedRequestId = searchParams.get("request") ?? undefined;
   const [chatFollowUp, setChatFollowUp] = useState<{ username: string; draft: string }>();
   const progress = useOnboardingProgress(user?.role === "user" ? user.username : undefined);
 
@@ -89,7 +89,6 @@ export function Home() {
   const navigate = useCallback(
     (nextSection: Section, nextFilter?: RequestFilter, requestId?: string) => {
       setChatFollowUp(undefined);
-      setSelectedRequestId(requestId);
       const params = new URLSearchParams();
       if (nextSection !== "Overview") {
         params.set("section", SECTION_TO_PARAM[nextSection]);
@@ -97,6 +96,7 @@ export function Home() {
       if (nextSection === "My requests") {
         params.set("filter", nextFilter ?? "all");
       }
+      if (requestId) params.set("request", requestId);
       const queryString = params.toString();
       router.push(queryString ? `/?${queryString}` : "/");
     },
@@ -124,6 +124,7 @@ export function Home() {
     updateTask,
   } = useDashboardData({
     user,
+    linkedRequestId: section === "My requests" ? selectedRequestId : undefined,
     onUnauthorized: handleUnauthorized,
     onNotice: setNotice,
   });
@@ -132,7 +133,8 @@ export function Home() {
     if (user && section === "Onboarding") void refresh();
   }, [refresh, section, user]);
 
-  const { messages, query, sending, progress: workflowProgress, setQuery, sendMessage } = useAssistantChat({
+  const { messages, query, sending, awaitingDescription, progress: workflowProgress, setQuery, sendMessage } = useAssistantChat({
+    username: user?.username,
     onTaskCreated: refresh,
   });
 
@@ -154,7 +156,6 @@ export function Home() {
     try {
       await signOut();
       router.replace("/");
-      setSelectedRequestId(undefined);
       setRequestForm(null);
       setNotice("");
     } catch (error) {
@@ -244,7 +245,7 @@ export function Home() {
                   ? navigate("Approvals")
                   : navigate("My requests", "pending")
               }
-              onViewKnowledge={() => navigate("Knowledge base")}
+              onViewKnowledge={() => navigate("Notice board")}
             />
           )}
 
@@ -265,6 +266,7 @@ export function Home() {
           {section === "AI assistant" && (
             <Assistant
               messages={messages}
+              awaitingDescription={awaitingDescription}
               query={query}
               sending={sending}
               progress={workflowProgress}
@@ -310,8 +312,8 @@ export function Home() {
             />
           )}
 
-          {section === "Knowledge base" && (
-            <Knowledge items={knowledge} loading={loading} />
+          {section === "Notice board" && (
+            <Knowledge key={user.username} canManage={user.role === "manager"} />
           )}
 
           {section === "Chat" && (
@@ -330,7 +332,6 @@ export function Home() {
                   void refresh(requestId);
                   navigate("Approvals", undefined, requestId);
                 } else {
-                  void refresh(requestId);
                   navigate("My requests", "all", requestId);
                 }
               }}

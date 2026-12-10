@@ -127,6 +127,7 @@ export interface FacilitiesAgentOutput {
 
 export interface TaskAgentOutput {
   taskId: string;
+  requestNumber: number;
   title: string;
   category: string;
   status: string;
@@ -170,6 +171,7 @@ export interface ToolCallRecord {
 
 export interface WorkflowCreatedTask {
   taskId: string;
+  requestNumber: number;
   title: string;
   category: string;
   status: string;
@@ -196,6 +198,7 @@ export interface AgentExecutionRecord {
 }
 
 export interface AgentContext {
+  requestDescription?: string;
   workflowId: string;
   userMessage: string;
   user: SessionUser;

@@ -1,4 +1,5 @@
 export type Task = {
+  requestNumber: number;
   id: string;
   title: string;
   description: string;
@@ -90,6 +91,8 @@ export type AgentExecution = {
 };
 
 export type OrchestrationResult = {
+  needsRequestDescription?: boolean;
+  requestConfirmation?: string;
   workflowId: string;
   userMessage: string;
   intent: string;
@@ -123,5 +126,5 @@ export type Section =
   | "My requests"
   | "Approvals"
   | "Employee tracking"
-  | "Knowledge base"
+  | "Notice board"
   | "Chat";

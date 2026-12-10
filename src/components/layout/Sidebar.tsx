@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronDown, Command, MapPin, ShieldCheck } from "lucide-react";
+import { ArrowRight, ChevronDown, Command, MapPin, ShieldCheck } from "lucide-react";
 import { NAV_ITEMS } from "@/lib/constants";
 import type { Section, SessionUser } from "@/types";
 
@@ -64,10 +64,12 @@ export function Sidebar({
             type="button"
             aria-current={section === label ? "page" : undefined}
             onClick={() => onSelectSection(label)}
-            className={`nav-item ${section === label ? "active" : ""}`}
+            className={`nav-item${label === "Chat" ? " nav-chat" : ""}${section === label ? " active" : ""}`}
+            aria-label={label === "Chat" ? "Chat" : undefined}
           >
-            <Icon size={18} strokeWidth={1.8} />
+            <Icon size={label === "Chat" ? 22 : 18} strokeWidth={1.8} aria-hidden="true" />
             <span>{label}</span>
+            {label === "Chat" && <ArrowRight className="nav-chat-arrow" size={16} aria-hidden="true" />}
             {label === "Approvals" && pendingCount > 0 && (
               <span className="nav-count">{pendingCount}</span>
             )}

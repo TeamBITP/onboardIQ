@@ -25,7 +25,7 @@ export async function runMailAgent(
     throw new Error("MAIL agent requires TASK agent output to reference a created request.");
   }
 
-  const summaryLines: string[] = [];
+  const summaryLines: string[] = [context.requestDescription || context.userMessage];
   if (itAccess) {
     summaryLines.push(`Requested resource: ${itAccess.requestedResource}`);
     if (itAccess.prerequisites.length) {
@@ -38,13 +38,10 @@ export async function runMailAgent(
   if (facilities) {
     summaryLines.push(`Facilities topic: ${facilities.topic}`);
   }
-  if (summaryLines.length === 0) {
-    summaryLines.push(context.userMessage);
-  }
 
   const draft = buildManagerApprovalDraft({
     workflowId: context.workflowId,
-    taskId: task.taskId,
+    requestNumber: task.requestNumber,
     title: task.title,
     category: task.category,
     requesterName: context.user.name,
@@ -69,8 +66,8 @@ export async function runMailAgent(
     agent: "MAIL",
     status: "COMPLETED",
     output: emailResult.sent
-      ? `Sent manager approval email for task ${task.taskId} (${data.subject}).`
-      : `Prepared manager approval email draft for task ${task.taskId}, but it could not be sent: ${emailResult.error}`,
+      ? `Sent manager approval email for request ${task.requestNumber} (${data.subject}).`
+      : `Prepared manager approval email draft for request ${task.requestNumber}, but the email could not be sent.`,
     data,
   };
 }

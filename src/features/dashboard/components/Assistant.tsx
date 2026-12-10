@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useRef } from "react";
 import {
   ArrowRight,
@@ -9,7 +10,6 @@ import {
   LoaderCircle,
   BookOpen,
   CircleHelp,
-  ClipboardList,
   Send,
   ShieldCheck,
   MessagesSquare,
@@ -20,6 +20,7 @@ import type { AgentExecution, ChatMessage, OrchestrationResult, WorkflowProgress
 
 export interface AssistantProps {
   messages: ChatMessage[];
+  awaitingDescription: boolean;
   query: string;
   sending: boolean;
   progress: WorkflowProgress[];
@@ -31,8 +32,8 @@ export interface AssistantProps {
 
 interface CreatedRequestSummary {
   taskId: string;
+  requestNumber: number;
   title: string;
-  category: string;
   status: string;
 }
 
@@ -49,16 +50,16 @@ function extractCreatedRequest(
   if (
     !data ||
     typeof data.taskId !== "string" ||
+    typeof data.requestNumber !== "number" ||
     typeof data.title !== "string" ||
-    typeof data.category !== "string" ||
     typeof data.status !== "string"
   ) {
     return null;
   }
   return {
     taskId: data.taskId,
+    requestNumber: data.requestNumber,
     title: data.title,
-    category: data.category,
     status: data.status,
   };
 }
@@ -135,6 +136,7 @@ function WorkflowActivity({ events, sending, hasReply }: {
 /** Conversational onboarding assistant backed by local records and orchestration. */
 export function Assistant({
   messages,
+  awaitingDescription,
   query,
   sending,
   progress,
@@ -176,6 +178,11 @@ export function Assistant({
           <div className="messages" ref={thread} role="log" aria-label="Conversation">
             {messages.map((message, index) => {
               const createdRequest = extractCreatedRequest(message.workflow);
+              const mail = message.workflow?.executions.find(({ agent }) => agent === "MAIL");
+              const confirmation = message.workflow?.requestConfirmation;
+              const reply = createdRequest && confirmation
+                ? message.text.replace(confirmation, "").trim()
+                : message.text;
 
               return (
                 <div className={`message-row ${message.role}`} key={`${message.role}-${index}`}>
@@ -185,24 +192,32 @@ export function Assistant({
                     </div>
                   )}
                   <div className="message-content">
-                    <div className="message-bubble">{message.text}</div>
-
-                    {createdRequest && (
-                      <div className="assistant-section">
-                        <div className="assistant-section-label">
-                          <ClipboardList size={12} /> CREATED REQUEST
+                    {createdRequest ? (
+                      <div className="message-bubble assistant-confirmation">
+                        <strong>Request submitted</strong>
+                        <div className="request-title-row">
+                          <span>{createdRequest.title}</span>
+                          <StatusBadge status={createdRequest.status} />
                         </div>
-                        <div className="created-request-card">
-                          <div className="request-title-row">
-                            <strong>{createdRequest.title}</strong>
-                            <StatusBadge status={createdRequest.status} />
-                          </div>
-                          <div className="request-meta">
-                            <span>ID: {createdRequest.taskId}</span>
-                            <span>·</span>
-                            <span>{createdRequest.category}</span>
-                          </div>
-                        </div>
+                        <Link
+                          className="assistant-request-link"
+                          href={{ pathname: "/", query: { section: "requests", request: createdRequest.taskId } }}
+                        >
+                          View request {createdRequest.requestNumber}
+                          <ArrowRight size={15} aria-hidden="true" />
+                        </Link>
+                        {mail?.data?.sent === true && <small>Your manager was notified by email.</small>}
+                        {mail?.data?.sent === false && <small>The notification email could not be sent.</small>}
+                      </div>
+                    ) : null}
+                    {reply && (
+                      <div className={createdRequest ? "message-bubble assistant-section" : "message-bubble"}>
+                        {message.role === "assistant"
+                          ? reply.split(/(\*\*[^*\n]+\*\*)/g).map((part, partIndex) =>
+                            part.startsWith("**") && part.endsWith("**")
+                              ? <strong key={partIndex}>{part.slice(2, -2)}</strong>
+                              : part)
+                          : reply}
                       </div>
                     )}
 
@@ -299,8 +314,8 @@ export function Assistant({
             <input
               value={query}
               onChange={(event) => onQueryChange(event.target.value)}
-              placeholder="Ask a question about your onboarding…"
-              aria-label="Ask the assistant"
+              placeholder={awaitingDescription ? "Enter the request description…" : "Ask a question about your onboarding…"}
+              aria-label={awaitingDescription ? "Request description" : "Ask the assistant"}
             />
             <button
               className="send-button"
