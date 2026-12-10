@@ -7,7 +7,23 @@ import { updateTaskStatus } from "@/features/dashboard/api";
 import { REQUIRED_STEPS } from "@/features/onboarding/checklist";
 import { requestDisplayText, shortDate } from "@/lib/utils";
 import type { Task, TrackedEmployee } from "@/types";
-import styles from "./EmployeeTracking.module.css";
+
+const styles = {
+  layout: "grid items-start gap-[18px] lg:grid-cols-[minmax(200px,26%)_minmax(0,1fr)]",
+  panel: "rounded-xl border border-slate-200 bg-white p-[clamp(14px,2vw,24px)] shadow-sm",
+  directory: "min-w-0",
+  details: "grid min-w-0 gap-4",
+  heading: "flex flex-wrap items-center justify-between gap-x-4 gap-y-2",
+  search: "mt-3.5 flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-2.5 text-slate-500 focus-within:outline-2 focus-within:outline-blue-600",
+  profile: "mt-4 grid grid-cols-[repeat(auto-fit,minmax(min(100%,154px),1fr))] gap-2.5 [&>div]:min-w-0 [&>div]:rounded-lg [&>div]:border [&>div]:border-slate-200 [&>div]:bg-slate-50 [&>div]:p-2.5 [&_dt]:text-xs [&_dt]:text-slate-500 [&_dd]:mt-1 [&_dd]:break-words [&_dd]:font-semibold [&_dd]:text-[#14243D]",
+  equipment: "mt-4 grid grid-cols-[repeat(auto-fit,minmax(min(100%,154px),1fr))] gap-2.5 [&>div]:grid [&>div]:grid-cols-[auto_1fr] [&>div]:items-center [&>div]:gap-x-2 [&>div]:gap-y-1 [&>div]:rounded-lg [&>div]:border [&>div]:border-slate-200 [&>div]:bg-slate-50 [&>div]:p-2.5 [&>div]:text-xs [&>div]:text-[#14243D] [&>div>span]:col-start-2 [&>div>span]:text-slate-500 [&_svg]:text-blue-700",
+  checklist: "mt-3 [&_li]:flex [&_li]:items-center [&_li]:justify-between [&_li]:gap-2.5 [&_li]:py-2 [&_li]:text-sm [&_li]:text-slate-700 [&_li+li]:border-t [&_li+li]:border-slate-200",
+  requests: "mt-3 [&_li]:py-3 [&_li+li]:border-t [&_li+li]:border-slate-200 [&_p]:my-1.5 [&_p]:break-words",
+  requestActions: "mt-2.5 flex flex-wrap items-center gap-2",
+  feedback: "mb-2.5 text-red-700",
+  done: "inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-semibold text-emerald-700",
+  pending: "inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-xs font-semibold text-amber-800",
+} as const;
 
 const joiningDate = new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeZone: "UTC" });
 
@@ -67,33 +83,33 @@ export function EmployeeTracking({ onMessage, onDecision }: {
   }
 
   return (
-    <div className="page-section">
-      <div className="page-heading">
-        <div><h1>Employee tracking</h1><p>Review first-week progress and requests for each employee.</p></div>
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div><h1 className="font-heading text-3xl font-bold tracking-tight text-[#14243D]">Employee tracking</h1><p className="mt-1 text-sm text-slate-500">Review first-week progress and requests for each employee.</p></div>
       </div>
       {loadError && (
         <div className={styles.feedback} role="alert">
-          {loadError} <button type="button" className="text-button" onClick={() => {
+          {loadError} <button type="button" className="font-semibold text-blue-700 hover:underline" onClick={() => {
             setLoadError("");
             setRevision((current) => current + 1);
           }}>Retry</button>
         </div>
       )}
       <div className={styles.layout}>
-        <aside className={`panel ${styles.directory}`} aria-label="Employee list">
-          <h2>Employees</h2>
+        <aside className={`${styles.panel} ${styles.directory}`} aria-label="Employee list">
+          <h2 className="font-heading text-lg font-bold text-[#14243D]">Employees</h2>
           <label className={styles.search}>
             <Search size={17} aria-hidden="true" />
             <input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search employees" aria-label="Search employees" />
           </label>
-          <ul>
+          <ul className="mt-3 max-h-[55vh] space-y-1 overflow-y-auto p-0">
             {visible.map((item) => (
               <li key={item.username}>
-                <button type="button" aria-current={employee?.username === item.username ? "true" : undefined} onClick={() => {
+                <button className="grid w-full gap-1 rounded-lg border border-transparent p-2.5 text-left hover:border-blue-100 hover:bg-blue-50 aria-current:border-blue-100 aria-current:bg-blue-50" type="button" aria-current={employee?.username === item.username ? "true" : undefined} onClick={() => {
                   setSelected(item.username);
                   setDecisionError("");
                 }}>
-                  <strong>{requestDisplayText(item.name)}</strong><span>{item.profile?.jobTitle ?? "Employee"}</span>
+                  <strong className="text-sm text-[#14243D]">{requestDisplayText(item.name)}</strong><span className="text-xs text-slate-500">{item.profile?.jobTitle ?? "Employee"}</span>
                 </button>
               </li>
             ))}
@@ -103,10 +119,10 @@ export function EmployeeTracking({ onMessage, onDecision }: {
 
         {employee && (
           <div className={styles.details}>
-            <section className={`panel ${styles.summary}`} aria-label="Employee profile">
+            <section className={`${styles.panel} bg-gradient-to-br from-white via-white to-blue-50`} aria-label="Employee profile">
               <div className={styles.heading}>
-                <div><h2>{requestDisplayText(employee.name)}</h2><p>{employee.profile?.jobTitle ?? "Job title not recorded"}</p></div>
-                <button type="button" className="outline-button" onClick={() => {
+                <div><h2 className="font-heading text-lg font-bold text-[#14243D]">{requestDisplayText(employee.name)}</h2><p className="mt-1 text-sm text-slate-500">{employee.profile?.jobTitle ?? "Job title not recorded"}</p></div>
+                <button type="button" className="inline-flex items-center gap-2 rounded-md border border-blue-200 bg-white px-3 py-2 text-sm font-semibold text-blue-700 shadow-sm hover:bg-blue-50" onClick={() => {
                   const firstName = employee.name.split(/\s+/)[0];
                   const message = completeCount === REQUIRED_STEPS.length
                     ? `Hi ${firstName}, thanks for completing your first-week checklist. Is there anything else you need help with?`
@@ -121,12 +137,12 @@ export function EmployeeTracking({ onMessage, onDecision }: {
               </dl>
             </section>
 
-            <section className="panel" aria-labelledby="tracking-checklist">
+            <section className={styles.panel} aria-labelledby="tracking-checklist">
               <div className={styles.heading}>
-                <h2 id="tracking-checklist"><ClipboardCheck size={19} aria-hidden="true" /> Mandatory Week 1</h2>
-                <span>{completeCount} of {REQUIRED_STEPS.length} complete</span>
+                <h2 id="tracking-checklist" className="flex items-center gap-2 font-heading text-lg font-bold text-[#14243D]"><ClipboardCheck size={19} aria-hidden="true" /> Mandatory Week 1</h2>
+                <span className="text-sm text-slate-500">{completeCount} of {REQUIRED_STEPS.length} complete</span>
               </div>
-              <progress className={styles.progress} value={completeCount} max={REQUIRED_STEPS.length} aria-label="Mandatory checklist progress" />
+              <progress className="mt-3 h-2 w-full accent-blue-600" value={completeCount} max={REQUIRED_STEPS.length} aria-label="Mandatory checklist progress" />
               <div className={styles.equipment}>
                 <div><Laptop size={18} aria-hidden="true" /><strong>Laptop collection and setup</strong><span>{steps.has("laptop") ? "Confirmed" : "Not confirmed"}</span></div>
                 <div><CreditCard size={18} aria-hidden="true" /><strong>ID card receipt</strong><span>{steps.has("id-card") ? "Confirmed" : "Not confirmed"}</span></div>
@@ -144,25 +160,25 @@ export function EmployeeTracking({ onMessage, onDecision }: {
               </ul>
             </section>
 
-            <section className="panel" aria-labelledby="tracking-requests">
-              <div className={styles.heading}><h2 id="tracking-requests">Requests and approvals</h2><span>{pendingCount} awaiting review</span></div>
+            <section className={styles.panel} aria-labelledby="tracking-requests">
+              <div className={styles.heading}><h2 id="tracking-requests" className="font-heading text-lg font-bold text-[#14243D]">Requests and approvals</h2><span className="text-sm text-slate-500">{pendingCount} awaiting review</span></div>
               {decisionError && <p className={styles.feedback} role="alert">{decisionError}</p>}
               {!employee.requests.length && <p>No requests submitted.</p>}
               <ul className={styles.requests}>
                 {employee.requests.map((task) => (
                   <li key={task.id}>
-                    <div className={styles.heading}><h3>{requestDisplayText(task.title)}</h3><StatusBadge status={task.status} /></div>
+                    <div className={styles.heading}><h3 className="text-[15px] font-bold text-[#14243D]">{requestDisplayText(task.title)}</h3><StatusBadge status={task.status} /></div>
                     <p>{requestDisplayText(task.description)}</p>
                     <small>{task.category} · Submitted {shortDate(task.createdAt)}</small>
                     <div className={styles.requestActions}>
-                      <button type="button" className="text-button" onClick={() => {
+                      <button type="button" className="text-sm font-semibold text-blue-700 hover:underline" onClick={() => {
                         const firstName = employee.name.split(/\s+/)[0];
                         onMessage(employee, `Hi ${firstName}, I’m following up on your request: ${requestDisplayText(task.title)}. Please let me know if there are any updates or if you need help.`);
                       }}>Message about request</button>
                       {task.status === "PENDING_APPROVAL" && (
                         <>
-                          <button type="button" className="reject-button" disabled={!!busyId} onClick={() => void decide(task, "REJECTED")}>Decline</button>
-                          <button type="button" className="approve-button" disabled={!!busyId} onClick={() => void decide(task, "APPROVED")}>Approve</button>
+                          <button type="button" className="rounded-md border border-red-200 px-3 py-1.5 text-sm font-semibold text-red-700 hover:bg-red-50 disabled:opacity-50" disabled={!!busyId} onClick={() => void decide(task, "REJECTED")}>Decline</button>
+                          <button type="button" className="rounded-md bg-blue-600 px-3 py-1.5 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-50" disabled={!!busyId} onClick={() => void decide(task, "APPROVED")}>Approve</button>
                         </>
                       )}
                     </div>
