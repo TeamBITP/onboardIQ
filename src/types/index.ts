@@ -33,10 +33,19 @@ export type Activity = {
 };
 
 export type ChatMessage = {
+  id?: string;
+  createdAt?: string;
   role: "assistant" | "user";
   text: string;
   sources?: KnowledgeItem[];
   workflow?: OrchestrationResult;
+};
+
+export type AssistantMessagesResponse = {
+  messages: ChatMessage[];
+  hasMore: boolean;
+  nextCursor?: string;
+  pendingPrompt?: string;
 };
 
 export type TeamMessage = {

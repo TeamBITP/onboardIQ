@@ -70,6 +70,32 @@ model User {
   updatedAt    DateTime      @updatedAt
   sessions     AuthSession[]
   employeeProfile EmployeeProfile?
+  assistantConversation AssistantConversation?
+}
+
+model AssistantConversation {
+  id            String            @id @default(cuid())
+  userId        String            @unique
+  user          User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  pendingPrompt String?
+  createdAt     DateTime          @default(now())
+  updatedAt     DateTime          @updatedAt
+  messages      AssistantMessage[]
+}
+
+model AssistantMessage {
+  id             String              @id @default(cuid())
+  conversationId String
+  conversation   AssistantConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  role           String
+  text           String
+  workflow       Json?
+  sources        Json?
+  createdAt      DateTime            @default(now())
+  clientMessageId String?
+
+  @@unique([conversationId, clientMessageId])
+  @@index([conversationId, createdAt, id])
 }
 
 model EmployeeProfile {

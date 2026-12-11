@@ -16,6 +16,10 @@ export interface AssistantProps {
   query: string;
   sending: boolean;
   progress: WorkflowProgress[];
+  loadingInitial: boolean;
+  loadingOlder: boolean;
+  hasMore: boolean;
+  onLoadOlder: () => void;
   onQueryChange: (value: string) => void;
   onSend: (text?: string) => void;
   onRequest: () => void;
@@ -207,14 +211,33 @@ function AssistantMessage({ message }: { message: ChatMessage }) {
 }
 
 /** Conversational onboarding assistant backed by local records and orchestration. */
-export function Assistant({ messages, awaitingDescription, query, sending, progress, onQueryChange, onSend, onRequest }: AssistantProps) {
+export function Assistant({ messages, awaitingDescription, query, sending, progress, loadingInitial, loadingOlder, hasMore, onLoadOlder, onQueryChange, onSend, onRequest }: AssistantProps) {
   const thread = useRef<HTMLDivElement>(null);
+  const nearBottom = useRef(true);
+  const preservePosition = useRef<{ height: number; top: number } | undefined>(undefined);
   const canSend = Boolean(query.trim()) && !sending;
 
   useEffect(() => {
     const element = thread.current;
-    if (element) element.scrollTop = element.scrollHeight;
-  }, [messages, sending]);
+    if (!element) return;
+    if (preservePosition.current) {
+      const previous = preservePosition.current;
+      element.scrollTop = previous.top + (element.scrollHeight - previous.height);
+      preservePosition.current = undefined;
+    } else if (loadingInitial || nearBottom.current) {
+      element.scrollTop = element.scrollHeight;
+    }
+  }, [loadingInitial, messages, sending]);
+
+  function handleScroll() {
+    const element = thread.current;
+    if (!element) return;
+    nearBottom.current = element.scrollHeight - element.scrollTop - element.clientHeight < 96;
+    if (element.scrollTop <= 80 && hasMore && !loadingOlder) {
+      preservePosition.current = { height: element.scrollHeight, top: element.scrollTop };
+      onLoadOlder();
+    }
+  }
 
   return (
     <div className="grid min-h-0 flex-1 grid-rows-[auto_minmax(0,1fr)] gap-2 lg:grid-cols-[minmax(0,1fr)_minmax(220px,28%)] lg:grid-rows-[minmax(0,1fr)] lg:gap-4">
@@ -231,9 +254,12 @@ export function Assistant({ messages, awaitingDescription, query, sending, progr
           </Button>
         </header>
 
-        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain bg-[radial-gradient(ellipse_at_top_left,#dfebff,transparent_60%),linear-gradient(145deg,#f4f7fc,#edf7f7)]" ref={thread} role="log" aria-label="Conversation" tabIndex={0}>
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain bg-[radial-gradient(ellipse_at_top_left,#dfebff,transparent_60%),linear-gradient(145deg,#f4f7fc,#edf7f7)]" ref={thread} onScroll={handleScroll} role="log" aria-label="Conversation" tabIndex={0}>
           <div className="mx-auto max-w-3xl space-y-5 px-3 py-4 sm:px-6 sm:py-6">
-            {messages.map((message, index) => <AssistantMessage message={message} key={`${message.role}-${index}`} />)}
+            {loadingOlder && <p className="text-center text-xs font-semibold text-muted-foreground" role="status">Loading older messages...</p>}
+            {messages.map((message) => <AssistantMessage message={message} key={message.id ?? `${message.role}-${message.createdAt ?? message.text}`} />)}
+            {!loadingInitial && !hasMore && messages.length > 1 && <p className="text-center text-xs font-semibold text-muted-foreground">Beginning of conversation</p>}
+            {loadingInitial && <p className="text-center text-sm font-semibold text-muted-foreground" role="status">Loading conversation...</p>}
             {messages.length < 2 && (
               <div className="sm:pl-[42px]">
                 <h2 className="mb-2 text-sm font-extrabold text-foreground">Suggested questions</h2>

@@ -1,6 +1,6 @@
 import type { WorkflowProgress, WorkflowStreamEvent } from "@/types";
 import { DEMO_LOCATION } from "@/lib/constants";
-import type { Activity, KnowledgeItem, OrchestrationResult, RequestPage, Task } from "@/types";
+import type { Activity, AssistantMessagesResponse, KnowledgeItem, OrchestrationResult, RequestPage, Task } from "@/types";
 
 export class UnauthorizedError extends Error {
   constructor() {
@@ -92,16 +92,39 @@ export async function updateTaskStatus(taskId: string, status: string): Promise<
   }
 }
 
+export async function fetchAssistantMessages(before?: string, signal?: AbortSignal): Promise<AssistantMessagesResponse> {
+  const params = new URLSearchParams({ limit: "10" });
+  if (before) params.set("before", before);
+  const response = await fetch(`/api/assistant/messages?${params.toString()}`, { signal, cache: "no-store" });
+  if (response.status === 401) throw new UnauthorizedError();
+  const data = await response.json().catch(() => null) as AssistantMessagesResponse & { error?: string } | null;
+  if (!response.ok) throw new Error(data?.error ?? "Could not load assistant messages.");
+  return data as AssistantMessagesResponse;
+}
+
+export async function cancelAssistantPrompt(clientMessageId: string): Promise<{ summary: string }> {
+  const response = await fetch("/api/orchestrate", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ prompt: "cancel", cancel: true, clientMessageId }),
+  });
+  const data = await response.json().catch(() => null) as { summary?: string; error?: string } | null;
+  if (response.status === 401) throw new UnauthorizedError();
+  if (!response.ok) throw new Error(data?.error ?? "Could not cancel the request.");
+  return { summary: data?.summary ?? "Okay. I've canceled the request." };
+}
+
 /** Sends a user prompt to the multi-agent onboarding orchestrator endpoint. */
 export async function sendOrchestratePrompt(
   prompt: string,
   onProgress: (event: WorkflowProgress) => void,
   requestDescription?: string,
+  clientMessageId?: string,
 ): Promise<OrchestrationResult> {
   const response = await fetch("/api/orchestrate", {
     method: "POST",
     headers: { "Content-Type": "application/json", Accept: "application/x-ndjson" },
-    body: JSON.stringify({ prompt, requestDescription }),
+    body: JSON.stringify({ prompt, requestDescription, clientMessageId }),
   });
 
   if (!response.ok || !response.headers.get("content-type")?.includes("application/x-ndjson")) {

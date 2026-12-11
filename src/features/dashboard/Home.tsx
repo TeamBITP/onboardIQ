@@ -139,7 +139,7 @@ export function Home() {
     onNotice: setNotice,
   });
 
-  const { messages, query, sending, awaitingDescription, progress: workflowProgress, setQuery, sendMessage } = useAssistantChat({
+  const { messages, query, sending, awaitingDescription, progress: workflowProgress, loadingInitial, loadingOlder, hasMore, loadOlderMessages, setQuery, sendMessage } = useAssistantChat({
     username: user?.username,
     onTaskCreated: refresh,
   });
@@ -280,6 +280,10 @@ export function Home() {
               query={query}
               sending={sending}
               progress={workflowProgress}
+              loadingInitial={loadingInitial}
+              loadingOlder={loadingOlder}
+              hasMore={hasMore}
+              onLoadOlder={() => void loadOlderMessages()}
               onQueryChange={setQuery}
               onSend={(text) => void sendMessage(text)}
               onRequest={() => setRequestForm("general")}

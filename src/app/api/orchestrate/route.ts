@@ -2,6 +2,7 @@ import type { WorkflowStreamEvent } from "@/types";
 import { NextRequest, NextResponse } from "next/server";
 import { getSession } from "@/server/auth";
 import { orchestrateOnboardingRequest } from "@/server/ai/orchestrator/orchestrator";
+import { findAssistantMessage, saveAssistantMessage, updateAssistantConversation } from "@/server/assistant-chat";
 
 export async function POST(request: NextRequest) {
   const session = await getSession(request);
@@ -25,6 +26,8 @@ export async function POST(request: NextRequest) {
 
   let prompt: string;
   let requestDescription: string | undefined;
+  let clientMessageId: string | undefined;
+  let cancelRequest = false;
   try {
     const body: unknown = await request.json();
     if (
@@ -39,12 +42,47 @@ export async function POST(request: NextRequest) {
     if ("requestDescription" in body && typeof body.requestDescription === "string") {
       requestDescription = body.requestDescription.trim().slice(0, 1000);
     }
+    if ("clientMessageId" in body && typeof body.clientMessageId === "string") {
+      clientMessageId = body.clientMessageId.trim().slice(0, 100);
+    }
+    cancelRequest = "cancel" in body && body.cancel === true;
   } catch {
     return NextResponse.json({ error: "Request body must be valid JSON." }, { status: 400 });
   }
 
   if (!prompt) {
     return NextResponse.json({ error: "Describe what you need help with." }, { status: 400 });
+  }
+
+  const assistantMessageId = clientMessageId ? `${clientMessageId}:assistant` : undefined;
+  const existingAssistant = assistantMessageId ? await findAssistantMessage(session.id, assistantMessageId) : null;
+  if (existingAssistant?.workflow && typeof existingAssistant.workflow === "object" && !Array.isArray(existingAssistant.workflow)) {
+    return NextResponse.json(existingAssistant.workflow);
+  }
+  await saveAssistantMessage({ userId: session.id, role: "user", text: requestDescription ? requestDescription : prompt, clientMessageId });
+
+  const persistAssistantResult = async (result: import("@/types").OrchestrationResult) => {
+    await saveAssistantMessage({
+      userId: session.id,
+      role: "assistant",
+      text: result.summary,
+      workflow: result,
+      sources: result.sources,
+      clientMessageId: assistantMessageId,
+    });
+    await updateAssistantConversation(session.id, result.needsRequestDescription ? requestDescription ?? prompt : undefined);
+  };
+
+  const persistAssistantError = async (message: string) => {
+    await saveAssistantMessage({ userId: session.id, role: "assistant", text: message, clientMessageId: assistantMessageId });
+    await updateAssistantConversation(session.id, undefined);
+  };
+
+  if (cancelRequest) {
+    const message = "Okay. I've canceled the request.";
+    await saveAssistantMessage({ userId: session.id, role: "assistant", text: message, clientMessageId: assistantMessageId });
+    await updateAssistantConversation(session.id, undefined);
+    return NextResponse.json({ summary: message });
   }
 
   if (request.headers.get("accept") === "application/x-ndjson") {
@@ -57,10 +95,15 @@ export async function POST(request: NextRequest) {
         };
 
         void orchestrateOnboardingRequest({ prompt, requestDescription, user: session, onProgress: emit })
-          .then((result) => emit({ type: "result", result }))
-          .catch((error) => {
+          .then(async (result) => {
+            await persistAssistantResult(result);
+            emit({ type: "result", result });
+          })
+          .catch(async (error) => {
             console.error("Orchestrator workflow failed:", error);
-            emit({ type: "error", error: "The orchestrator could not complete this workflow." });
+            const message = "The orchestrator could not complete this workflow.";
+            await persistAssistantError(message);
+            emit({ type: "error", error: message });
           })
           .finally(() => {
             if (!cancelled) controller.close();
@@ -82,9 +125,11 @@ export async function POST(request: NextRequest) {
 
   try {
     const result = await orchestrateOnboardingRequest({ prompt, requestDescription, user: session });
+    await persistAssistantResult(result);
     return NextResponse.json(result);
   } catch (error) {
     console.error("Orchestrator workflow failed:", error);
+    await persistAssistantError("The orchestrator could not start this workflow.");
     return NextResponse.json(
       { error: "The orchestrator could not start this workflow." },
       { status: 502 },
