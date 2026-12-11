@@ -1,6 +1,7 @@
 "use client";
 
 import { statusLabel } from "@/lib/utils";
+import { Badge } from "@/components/ui/badge";
 
 export interface StatusBadgeProps {
   status: string;
@@ -17,10 +18,6 @@ export function StatusBadge({ status }: StatusBadgeProps) {
           ? "rejected"
           : "pending";
 
-  return (
-    <span className={`status-badge ${tone}`}>
-      <span />
-      {statusLabel(status)}
-    </span>
-  );
+  const variant = tone === "approved" ? "success" : tone === "completed" ? "info" : tone === "rejected" ? "danger" : "warning";
+  return <Badge variant={variant}><span className="mr-1.5 h-1.5 w-1.5 rounded-full bg-current" />{statusLabel(status)}</Badge>;
 }

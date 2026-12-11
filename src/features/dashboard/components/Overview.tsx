@@ -11,6 +11,8 @@ import {
 } from "lucide-react";
 import { StatCard } from "@/components/ui/StatCard";
 import { StatusBadge } from "@/components/ui/StatusBadge";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
 import { REQUIRED_STEPS } from "@/features/onboarding/checklist";
 import type { OnboardingProgress } from "@/features/onboarding/useOnboardingProgress";
 import { requestDisplayText, shortDate } from "@/lib/utils";
@@ -55,27 +57,27 @@ export function Overview({
   const completedCount = tasks.filter((task) => task.status === "COMPLETED").length;
 
   return (
-    <div className="overview-page">
-      <div className="welcome-row">
+    <div className="space-y-7">
+      <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1>Welcome, {displayName}</h1>
-          <p>{canCreateRequest ? "Track your onboarding progress and support requests." : "Review onboarding requests and recent team activity."}</p>
+          <h1 className="font-heading text-3xl font-bold tracking-tight text-[#14243D]">Welcome, {displayName}</h1>
+          <p className="mt-1 text-sm text-slate-500">{canCreateRequest ? "Track your onboarding progress and support requests." : "Review onboarding requests and recent team activity."}</p>
         </div>
         {canCreateRequest && (
-          <button className="primary-button" type="button" onClick={onRequest}>
+          <Button type="button" onClick={onRequest}>
             New request <ArrowRight size={16} aria-hidden="true" />
-          </button>
+          </Button>
         )}
       </div>
 
-      <div className="section-title-row">
-        <h2>Request summary</h2>
-        <button type="button" className="text-button" onClick={onViewTasks}>
+      <div className="flex items-center justify-between gap-4">
+        <h2 className="font-heading text-lg font-bold tracking-tight text-[#14243D]">Request summary</h2>
+        <Button type="button" variant="link" size="sm" onClick={onViewTasks}>
           View requests <ArrowRight size={15} />
-        </button>
+        </Button>
       </div>
 
-      <div className="stats-grid">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard
           label="Open requests"
           value={loading ? "—" : String(openTasks.length)}
@@ -110,83 +112,83 @@ export function Overview({
         />
       </div>
 
-      <div className={`dashboard-grid${onViewOnboarding ? "" : " overview-manager-grid"}`}>
-        <section className="panel assistant-card">
-          <div className="panel-heading">
-            <div className="agent-icon">
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
+        <Card className="flex flex-col border-teal-100 bg-gradient-to-br from-white via-white to-teal-50/60 p-5 shadow-sm">
+          <div className="flex items-center gap-3">
+            <div className="grid h-9 w-9 place-items-center rounded-lg bg-teal-600 text-white">
               <Sparkles size={18} />
             </div>
-            <div>
-              <h3>Onboarding assistant</h3>
+            <div className="min-w-0">
+              <h3 className="font-heading text-base font-bold text-[#14243D]">Onboarding assistant</h3>
             </div>
           </div>
-          <p className="assistant-prompt">
+          <p className="my-5 text-sm leading-relaxed text-slate-600">
             Find guidance on workplace access, facilities, and training.
           </p>
-          <button type="button" className="assistant-cta" onClick={onChat}>
+          <Button type="button" className="self-start bg-teal-600 hover:bg-teal-700" onClick={onChat}>
             Ask the assistant <ArrowRight size={16} />
-          </button>
-        </section>
+          </Button>
+        </Card>
 
         {onViewOnboarding && (
-          <section className="panel progress-card">
-            <div className="panel-heading">
-              <div className="panel-icon lavender">
+          <Card className="border-slate-200 p-5 shadow-sm">
+            <div className="flex items-center gap-3">
+              <div className="grid h-9 w-9 place-items-center rounded-lg bg-blue-50 text-blue-700">
                 <CheckCheck size={18} />
               </div>
-              <div>
-                <h3>Week 1 checklist</h3>
+              <div className="min-w-0">
+                <h3 className="font-heading text-base font-bold text-[#14243D]">Week 1 checklist</h3>
               </div>
             </div>
             {progress.steps ? (
               <>
-                <div className="progress-summary">
+                <div className="mt-5 flex items-baseline justify-between text-sm text-blue-700">
                   <strong>{progress.completed} <span>/ {REQUIRED_STEPS.length} complete</span></strong>
                   <span>{percentage}%</span>
                 </div>
-                <div className="progress-track" aria-hidden="true">
-                  <span style={{ width: `${percentage}%` }} />
+                <div className="my-3 h-2 overflow-hidden rounded-full bg-slate-100" aria-hidden="true">
+                  <span className="block h-full rounded-full bg-blue-600 transition-all" style={{ width: `${percentage}%` }} />
                 </div>
                 <p>{progress.next ? `Next step · ${progress.next.label}` : "All first-week tasks are complete."}</p>
               </>
             ) : (
               <p>{progress.error || "Loading checklist…"}</p>
             )}
-            <button type="button" className="text-button" onClick={onViewOnboarding}>
+            <Button type="button" variant="link" size="sm" className="mt-4 px-0" onClick={onViewOnboarding}>
               Open onboarding <ArrowRight size={15} />
-            </button>
-          </section>
+            </Button>
+          </Card>
         )}
 
-        <section className="panel tasks-card">
-          <div className="panel-heading">
-            <div className="panel-icon peach">
+        <Card className="p-5 shadow-sm">
+          <div className="flex items-center gap-3">
+            <div className="grid h-9 w-9 place-items-center rounded-lg bg-amber-50 text-amber-600">
               <ClipboardList size={18} />
             </div>
-            <div>
-              <h3>Recent requests</h3>
+            <div className="min-w-0 flex-1">
+              <h3 className="font-heading text-base font-bold text-[#14243D]">Recent requests</h3>
             </div>
-            <button type="button" className="small-link" onClick={onViewTasks}>
+            <Button type="button" variant="link" size="sm" onClick={onViewTasks}>
               See all <ArrowRight size={14} />
-            </button>
+            </Button>
           </div>
           {loading ? (
-            <div className="empty-state compact">Loading requests…</div>
+            <div className="flex min-h-16 items-center justify-center rounded-lg bg-slate-50 text-sm text-slate-500">Loading requests…</div>
           ) : tasks.length === 0 ? (
-            <div className="empty-state compact">
-              <div className="empty-icon">
+            <div className="flex min-h-24 flex-col items-center justify-center gap-2 text-center text-slate-500">
+              <div className="grid h-9 w-9 place-items-center rounded-lg bg-blue-50 text-blue-700">
                 <ClipboardList size={19} />
               </div>
-              <strong>No requests yet</strong>
+              <strong className="text-sm text-slate-700">No requests yet</strong>
             </div>
           ) : (
-            <div className="mini-task-list">
+            <div className="mt-4 divide-y divide-slate-100">
               {tasks.slice(0, 3).map((task) => (
-                <div className="mini-task" key={task.id}>
-                  <div className="task-dot" />
-                  <div className="mini-task-copy">
-                    <strong>{requestDisplayText(task.title)}</strong>
-                    <span>
+                <div className="flex items-center gap-3 py-3" key={task.id}>
+                  <div className="h-2 w-2 shrink-0 rounded-full bg-blue-600" />
+                  <div className="min-w-0 flex-1">
+                    <strong className="block truncate text-sm text-slate-700">{requestDisplayText(task.title)}</strong>
+                    <span className="text-xs text-slate-500">
                       {task.category} · {shortDate(task.createdAt)}
                     </span>
                   </div>
@@ -195,43 +197,43 @@ export function Overview({
               ))}
             </div>
           )}
-        </section>
+        </Card>
 
-        <section className="panel activity-card">
-          <div className="panel-heading">
-            <div className="panel-icon blue">
+        <Card className="p-5 shadow-sm">
+          <div className="flex items-center gap-3">
+            <div className="grid h-9 w-9 place-items-center rounded-lg bg-blue-50 text-blue-700">
               <Clock3 size={18} />
             </div>
-            <div>
-              <h3>Recent activity</h3>
+            <div className="min-w-0 flex-1">
+              <h3 className="font-heading text-base font-bold text-[#14243D]">Recent activity</h3>
             </div>
           </div>
           {loading ? (
-            <div className="empty-state compact">Loading activity…</div>
+            <div className="flex min-h-16 items-center justify-center rounded-lg bg-slate-50 text-sm text-slate-500">Loading activity…</div>
           ) : activity.length === 0 ? (
-            <div className="empty-state compact activity-empty">
+            <div className="flex min-h-16 items-center justify-center rounded-lg bg-slate-50 text-sm text-slate-500">
               Your request and approval history will show here.
             </div>
           ) : (
-            <div className="activity-list">
+            <div className="mt-4 grid gap-4">
               {activity.slice(0, 3).map((item) => (
-                <div className="activity-item" key={item.id}>
-                  <span className="activity-marker">
+                <div className="flex items-start gap-3" key={item.id}>
+                  <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-teal-50 text-teal-700">
                     <ArrowDownLeft size={13} />
                   </span>
-                  <div>
-                    <strong>{requestDisplayText(item.action)}</strong>
-                    <span>{requestDisplayText(item.task?.title ?? item.details)}</span>
+                  <div className="min-w-0 flex-1">
+                    <strong className="block text-sm text-slate-700">{requestDisplayText(item.action)}</strong>
+                    <span className="block truncate text-xs text-slate-500">{requestDisplayText(item.task?.title ?? item.details)}</span>
                   </div>
                   <time>{shortDate(item.createdAt)}</time>
                 </div>
               ))}
             </div>
           )}
-          <button type="button" className="knowledge-shortcut" onClick={onViewKnowledge}>
+          <Button type="button" variant="ghost" className="mt-4 w-full justify-start border-t border-slate-100 px-0 pt-3 text-sm text-teal-700 hover:bg-transparent hover:text-teal-800" onClick={onViewKnowledge}>
             <BookOpen size={15} /> Browse the notice board <ArrowRight size={14} />
-          </button>
-        </section>
+          </Button>
+        </Card>
       </div>
     </div>
   );

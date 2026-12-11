@@ -176,8 +176,8 @@ export function Home() {
 
   if (authLoading) {
     return (
-      <main className="auth-shell">
-        <p className="auth-loading">Checking your sign-in…</p>
+      <main className="flex min-h-screen items-center justify-center bg-background px-4 text-sm text-muted-foreground">
+        <p>Checking your sign-in…</p>
       </main>
     );
   }
@@ -198,7 +198,7 @@ export function Home() {
   }
 
   return (
-    <main className="app-shell">
+    <main className="flex min-h-screen bg-background">
       <Sidebar
         user={user}
         section={section}
@@ -209,7 +209,7 @@ export function Home() {
         }
       />
 
-      <section className="main-area">
+      <section className="ml-64 min-w-0 flex-1 bg-background max-[1000px]:ml-[215px] max-[720px]:ml-[58px]">
         <Topbar
           key={user.username}
           user={user}
@@ -223,7 +223,7 @@ export function Home() {
           onSignOut={() => void handleSignOut()}
         />
 
-        <div className="content">
+        <div className="mx-auto w-full max-w-[1440px] px-[clamp(22px,4vw,57px)] pb-[25px] pt-[35px] max-[720px]:px-4">
           <NoticeBanner message={notice} onDismiss={() => setNotice("")} />
 
           {section === "Overview" && (

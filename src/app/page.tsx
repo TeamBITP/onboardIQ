@@ -5,8 +5,8 @@ export default function Page() {
   return (
     <Suspense
       fallback={
-        <main className="auth-shell">
-          <p className="auth-loading">Loading workspace…</p>
+        <main className="flex min-h-screen items-center justify-center bg-background px-4 text-sm text-muted-foreground">
+          <p>Loading workspace…</p>
         </main>
       }
     >

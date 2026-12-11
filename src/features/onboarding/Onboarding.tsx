@@ -7,7 +7,36 @@ import type { Task } from "@/types";
 import { ONBOARDING_REQUESTS, REQUIRED_STEPS, type OnboardingRequest, type StepId, type TrackedOnboardingRequest } from "./checklist";
 import { onboardingDetails as details, type Contact } from "./details";
 import type { OnboardingProgress } from "./useOnboardingProgress";
-import styles from "./Onboarding.module.css";
+
+const styles = {
+  page: "space-y-5 text-slate-600 [&_h2]:m-0 [&_h2]:font-heading [&_h2]:text-xl [&_h2]:font-bold [&_h2]:text-[#14243D] [&_h3]:m-0 [&_h3]:text-base [&_h3]:font-bold [&_h3]:text-[#14243D] [&_h4]:mt-3.5 [&_h4]:text-xs [&_h4]:font-bold [&_h4]:text-[#14243D] [&_p]:my-1.5 [&_p]:leading-relaxed [&_a]:break-words [&_a]:text-blue-700 [&_ol]:list-decimal [&_ol]:space-y-1 [&_ol]:pl-5 [&_ul]:list-disc [&_ul]:space-y-1 [&_ul]:pl-5",
+  contact: "flex flex-wrap gap-x-3 gap-y-1",
+  tileGroup: "w-full",
+  tileGrid: "grid grid-cols-[repeat(auto-fit,minmax(min(100%,128px),1fr))] gap-3.5",
+  tile: "flex min-h-[clamp(128px,11vw,176px)] min-w-0 flex-col rounded-xl border p-2 [--accent:#1855a0] [--fill:#eaf3ff] [--icon:#d5e8fe] [--line:#cbdff6] [border-color:var(--line)] [background:var(--fill)] [color:var(--accent)]",
+  tileTrigger: "grid flex-1 content-center justify-items-center gap-2 rounded-md border-0 bg-transparent px-0.5 py-1 text-center text-inherit hover:[background:var(--icon)] aria-expanded:[background:var(--icon)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]",
+  cardIcon: "grid h-[42px] w-[42px] place-items-center rounded-[10px] [background:var(--icon)]",
+  tileTitle: "text-sm font-bold leading-tight",
+  cardBody: "mt-2.5 rounded-xl border p-3.5 [--accent:#1855a0] [--fill:#eaf3ff] [--icon:#d5e8fe] [--line:#cbdff6] [border-color:var(--line)] [background:var(--fill)]",
+  completionButton: "mt-1 min-h-7 rounded-md border border-slate-900 bg-white px-1 text-[11px] font-bold text-slate-900 hover:bg-slate-100 disabled:cursor-default disabled:opacity-60 aria-pressed:border-emerald-700 aria-pressed:bg-emerald-50 aria-pressed:text-emerald-700",
+  checkbox: "flex min-h-9 cursor-pointer items-center gap-2.5 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-blue-600 [&_input]:h-[17px] [&_input]:w-[17px] [&_input]:accent-blue-600",
+  actions: "flex flex-wrap items-center gap-2.5 empty:hidden [&+label]:mt-2",
+  contactOptions: "mb-3 flex flex-wrap items-start gap-2",
+  directory: "mt-2 [&>div]:py-2 [&>div+div]:border-t [&>div+div]:border-slate-200 [&_dt]:font-bold [&_dd]:mt-0.5 [&_dd]:mb-0",
+  contactReveal: "[&>summary]:cursor-pointer [&>summary]:font-bold [&>summary]:text-blue-700",
+  pageHeading: "flex flex-wrap items-start justify-between gap-4",
+  buddy: "relative top-0",
+  buddyPanel: "absolute right-0 z-20 mt-1.5 w-[min(300px,80vw)] rounded-xl border border-slate-200 bg-white p-4 shadow-lg",
+  groupNote: "inline-block rounded-md border border-red-200 bg-red-50 px-2.5 py-1 text-sm font-semibold text-red-700",
+  anytime: "mt-6",
+} as const;
+
+const toneClasses: Record<string, string> = {
+  blue: "[--accent:#1855a0] [--fill:#eaf3ff] [--icon:#d5e8fe] [--line:#cbdff6]",
+  mint: "[--accent:#136450] [--fill:#e7f8f0] [--icon:#c9efe0] [--line:#c3e8dc]",
+  peach: "[--accent:#8a441d] [--fill:#fff1e4] [--icon:#f9dfc8] [--line:#f2d6bc]",
+  violet: "[--accent:#583e9c] [--fill:#f2ecff] [--icon:#e5d9fb] [--line:#e0d4f4]",
+};
 
 function ContactInfo({ contact, fallback }: { contact?: Contact; fallback: string }) {
   if (!contact?.email && !contact?.phone && !contact?.name) return <p>{fallback}</p>;
@@ -39,7 +68,7 @@ function TileGroup({ tiles, label }: { tiles: Tile[]; label: string }) {
     <section className={styles.tileGroup} aria-label={label}>
       <div className={styles.tileGrid}>
         {tiles.map(({ id, title, icon: Icon, tone, completion }) => (
-          <div key={id} className={styles.tile} data-tone={tone}>
+          <div key={id} className={`${styles.tile} ${toneClasses[tone]}`}>
             <button
               type="button"
               className={styles.tileTrigger}
@@ -59,8 +88,7 @@ function TileGroup({ tiles, label }: { tiles: Tile[]; label: string }) {
         <section
           id={`tile-panel-${selected.id}`}
           aria-labelledby={`tile-${selected.id}`}
-          className={styles.cardBody}
-          data-tone={selected.tone}
+          className={`${styles.cardBody} ${toneClasses[selected.tone]}`}
         >
           <h3>{selected.title}</h3>
           {selected.body}
@@ -143,13 +171,13 @@ export function Onboarding({
         {task && (
           <>
             <StatusBadge status={task.status} />
-            <button className="text-button" type="button" onClick={() => onViewRequest(task.id)}>
+            <button className="inline-flex items-center gap-1 text-sm font-semibold text-blue-700 hover:underline" type="button" onClick={() => onViewRequest(task.id)}>
               View request <ArrowRight size={15} />
             </button>
           </>
         )}
         {canCreateRequest && (!task || task.status === "REJECTED") && (
-          <button className="outline-button" type="button" onClick={() => onRequest(kind)}>{action}</button>
+          <button className="inline-flex items-center justify-center rounded-md border border-blue-200 bg-white px-3 py-2 text-sm font-semibold text-blue-700 shadow-sm transition hover:bg-blue-50" type="button" onClick={() => onRequest(kind)}>{action}</button>
         )}
       </div>
     );
@@ -224,7 +252,7 @@ export function Onboarding({
           <li>Follow the sign-in prompt to set up multi-factor authentication.</li>
           <li>Open your team’s tools and use Get IT help if any access is missing.</li>
         </ol>
-        {canCreateRequest && <button className="outline-button" type="button" onClick={() => onRequest("it-help")}>Get IT help</button>}
+        {canCreateRequest && <button className="inline-flex items-center justify-center rounded-md border border-blue-200 bg-white px-3 py-2 text-sm font-semibold text-blue-700 shadow-sm transition hover:bg-blue-50" type="button" onClick={() => onRequest("it-help")}>Get IT help</button>}
         </>
       ),
     },
@@ -433,15 +461,15 @@ export function Onboarding({
   ];
 
   return (
-    <div className={`page-section ${styles.page}`}>
-      <div className="page-heading">
+    <div className={`space-y-5 ${styles.page}`}>
+      <div className={styles.pageHeading}>
         <div>
           <h1>Onboarding</h1>
           <p>Contacts, locations, and procedures shown are examples.</p>
         </div>
         <details className={styles.buddy}>
-          <summary className="outline-button"><LifeBuoy size={16} /> Contact onboarding buddy</summary>
-          <div className={`panel ${styles.buddyPanel}`}>
+          <summary className="inline-flex cursor-pointer items-center gap-2 rounded-md border border-blue-200 bg-white px-3 py-2 text-sm font-semibold text-blue-700 shadow-sm transition hover:bg-blue-50"><LifeBuoy size={16} /> Contact onboarding buddy</summary>
+          <div className={styles.buddyPanel}>
             <p>Your buddy can answer day-to-day questions and guide you if you get stuck.</p>
             <ContactInfo contact={buddy} fallback={buddyFallback} />
           </div>

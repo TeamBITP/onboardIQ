@@ -1,6 +1,8 @@
 "use client";
 
 import { ArrowRight, ClipboardList } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
 import { RequestRow } from "./RequestRow";
 import type { RequestFilter, Task } from "@/types";
 
@@ -17,96 +19,39 @@ export interface RequestsProps {
   onUpdate: (task: Task, status: string) => Promise<void>;
 }
 
-/** Employee request tracker listing submitted onboarding requests. */
-export function Requests({
-  tasks,
-  filter,
-  loading,
-  canCreateRequest,
-  canCompleteRequests,
-  canDecideRequests,
-  onFilterChange,
-  selectedRequestId,
-  onCreate,
-  onUpdate,
-}: RequestsProps) {
+export function Requests({ tasks, filter, loading, canCreateRequest, canCompleteRequests, canDecideRequests, onFilterChange, selectedRequestId, onCreate, onUpdate }: RequestsProps) {
   const pendingTasks = tasks.filter((task) => task.status === "PENDING_APPROVAL");
   const visibleTasks = filter === "pending" ? pendingTasks : tasks;
 
   return (
-    <div className="page-section">
-      <div className="page-heading">
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1>My requests</h1>
-          <p>{canDecideRequests ? "Review onboarding requests and track their decisions." : "Track your onboarding requests from submission to completion."}</p>
+          <h1 className="font-heading text-3xl font-bold tracking-tight text-[#14243D]">My requests</h1>
+          <p className="mt-1 text-sm text-slate-500">{canDecideRequests ? "Review onboarding requests and track their decisions." : "Track your onboarding requests from submission to completion."}</p>
         </div>
-        {canCreateRequest && (
-          <button type="button" className="primary-button" onClick={onCreate}>
-            New request <ArrowRight size={16} />
-          </button>
-        )}
+        {canCreateRequest && <Button type="button" onClick={onCreate}>New request <ArrowRight size={16} /></Button>}
       </div>
 
-      <div className="filter-row" role="tablist" aria-label="Filter requests">
-        <button
-          type="button"
-          role="tab"
-          aria-selected={filter === "all"}
-          className={filter === "all" ? "filter-active" : undefined}
-          onClick={() => onFilterChange("all")}
-        >
-          All requests <small>{tasks.length}</small>
+      <div className="flex items-center gap-5 border-b border-slate-200 text-sm" role="tablist" aria-label="Filter requests">
+        <button type="button" role="tab" aria-selected={filter === "all"} className={`border-b-2 px-0 py-2.5 font-semibold ${filter === "all" ? "border-blue-600 text-blue-700" : "border-transparent text-slate-500 hover:text-blue-700"}`} onClick={() => onFilterChange("all")}>
+          All requests <small className="ml-1 rounded-full bg-slate-100 px-1.5 py-0.5 text-xs">{tasks.length}</small>
         </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={filter === "pending"}
-          className={filter === "pending" ? "filter-active" : undefined}
-          onClick={() => onFilterChange("pending")}
-        >
-          Pending review <small>{pendingTasks.length}</small>
+        <button type="button" role="tab" aria-selected={filter === "pending"} className={`border-b-2 px-0 py-2.5 font-semibold ${filter === "pending" ? "border-blue-600 text-blue-700" : "border-transparent text-slate-500 hover:text-blue-700"}`} onClick={() => onFilterChange("pending")}>
+          Pending review <small className="ml-1 rounded-full bg-amber-50 px-1.5 py-0.5 text-xs text-amber-700">{pendingTasks.length}</small>
         </button>
       </div>
 
-      <div className="request-list panel">
-        {loading ? (
-          <div className="empty-state">Loading requests…</div>
-        ) : visibleTasks.length === 0 ? (
-          filter === "pending" ? (
-            <div className="empty-state">
-              <div className="empty-icon">
-                <ClipboardList size={21} />
-              </div>
-              <strong>No pending requests</strong>
-              <span>There are no requests currently waiting for approval.</span>
-              <button
-                type="button"
-                className="outline-button"
-                onClick={() => onFilterChange("all")}
-              >
-                View all requests
-              </button>
-            </div>
-          ) : (
-            <div className="empty-state">
-              <div className="empty-icon">
-                <ClipboardList size={21} />
-              </div>
-              <strong>No requests yet</strong>
-              <span>Submit a request when you need support during onboarding.</span>
-              {canCreateRequest && (
-                <button type="button" className="outline-button" onClick={onCreate}>
-                  Create your first request
-                </button>
-              )}
-            </div>
-          )
-        ) : (
-          visibleTasks.map((task) => (
-            <RequestRow key={task.id} task={task} selected={task.id === selectedRequestId} canDecide={canDecideRequests} canComplete={canCompleteRequests} onUpdate={onUpdate} />
-          ))
-        )}
-      </div>
+      <Card className="overflow-hidden shadow-sm">
+        {loading ? <div className="flex min-h-48 items-center justify-center text-sm text-slate-500">Loading requests…</div> : visibleTasks.length === 0 ? (
+          <div className="flex min-h-64 flex-col items-center justify-center gap-2 px-5 text-center text-slate-500">
+            <div className="grid h-10 w-10 place-items-center rounded-lg bg-blue-50 text-blue-700"><ClipboardList size={21} /></div>
+            <strong className="text-base text-[#14243D]">{filter === "pending" ? "No pending requests" : "No requests yet"}</strong>
+            <span className="text-sm">{filter === "pending" ? "There are no requests currently waiting for approval." : "Submit a request when you need support during onboarding."}</span>
+            {filter === "pending" ? <Button type="button" variant="outline" className="mt-2" onClick={() => onFilterChange("all")}>View all requests</Button> : canCreateRequest && <Button type="button" variant="outline" className="mt-2" onClick={onCreate}>Create your first request</Button>}
+          </div>
+        ) : visibleTasks.map((task) => <RequestRow key={task.id} task={task} selected={task.id === selectedRequestId} canDecide={canDecideRequests} canComplete={canCompleteRequests} onUpdate={onUpdate} />)}
+      </Card>
     </div>
   );
 }

@@ -1,6 +1,8 @@
 "use client";
 
 import { ArrowRight, CheckCheck } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
 import type { Task } from "@/types";
 import { RequestRow } from "./RequestRow";
 
@@ -12,15 +14,23 @@ export function Approvals({ tasks, loading, selectedRequestId, onUpdate, onReque
   onRequests: () => void;
 }) {
   return (
-    <div className="page-section">
-      <div className="page-heading"><div><h1>Approval queue</h1><p>Open a request to review its description and requester before making a decision.</p></div><div className="approval-total">{tasks.length}<span> awaiting review</span></div></div>
-      <div className="request-list panel">
-        {loading ? <div className="empty-state">Loading approvals…</div> : tasks.length === 0 ? (
-          <div className="empty-state"><div className="empty-icon"><CheckCheck size={21} /></div><strong>No pending approvals</strong><button type="button" className="text-button" onClick={onRequests}>View all requests <ArrowRight size={15} /></button></div>
-        ) : tasks.map((task) => (
-          <RequestRow task={task} key={task.id} selected={task.id === selectedRequestId} canDecide onUpdate={onUpdate} />
-        ))}
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <h1 className="font-heading text-3xl font-bold tracking-tight text-[#14243D]">Approval queue</h1>
+          <p className="mt-1 text-sm text-slate-500">Open a request to review its description and requester before making a decision.</p>
+        </div>
+        <div className="text-right"><strong className="font-heading text-3xl text-[#14243D]">{tasks.length}</strong><span className="ml-1 text-sm text-slate-500">awaiting review</span></div>
       </div>
+      <Card className="overflow-hidden shadow-sm">
+        {loading ? <div className="flex min-h-48 items-center justify-center text-sm text-slate-500">Loading approvals…</div> : tasks.length === 0 ? (
+          <div className="flex min-h-64 flex-col items-center justify-center gap-3 text-center text-slate-500">
+            <div className="grid h-10 w-10 place-items-center rounded-lg bg-emerald-50 text-emerald-600"><CheckCheck size={21} /></div>
+            <strong className="text-base text-[#14243D]">No pending approvals</strong>
+            <Button type="button" variant="link" onClick={onRequests}>View all requests <ArrowRight size={15} /></Button>
+          </div>
+        ) : tasks.map((task) => <RequestRow task={task} key={task.id} selected={task.id === selectedRequestId} canDecide onUpdate={onUpdate} />)}
+      </Card>
     </div>
   );
 }
