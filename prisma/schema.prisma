@@ -50,6 +50,7 @@ model TeamMessage {
   createdAt      DateTime @default(now())
   recipientUsername String?
   requestId      String?  @unique
+  decisionRequestId String?
   readAt         DateTime?
 
   @@index([createdAt])

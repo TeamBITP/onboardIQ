@@ -25,7 +25,7 @@ export function Requests({ tasks, filter, loading, canCreateRequest, canComplete
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-end justify-between gap-4">
+      <div className="workspace-heading flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="font-heading text-3xl font-bold tracking-tight text-[#14243D]">My requests</h1>
           <p className="mt-1 text-sm text-slate-500">{canDecideRequests ? "Review onboarding requests and track their decisions." : "Track your onboarding requests from submission to completion."}</p>

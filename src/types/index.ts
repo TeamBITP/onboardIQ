@@ -46,6 +46,7 @@ export type TeamMessage = {
   senderRole: "user" | "manager" | "agent";
   recipientUsername: string | null;
   requestId: string | null;
+  decisionRequestId?: string | null;
   text: string;
   createdAt: string;
 };

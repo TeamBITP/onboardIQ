@@ -24,10 +24,10 @@ const styles = {
   contactOptions: "mb-3 flex flex-wrap items-start gap-2",
   directory: "mt-2 [&>div]:py-2 [&>div+div]:border-t [&>div+div]:border-slate-200 [&_dt]:font-bold [&_dd]:mt-0.5 [&_dd]:mb-0",
   contactReveal: "[&>summary]:cursor-pointer [&>summary]:font-bold [&>summary]:text-blue-700",
-  pageHeading: "flex flex-wrap items-start justify-between gap-4",
+  pageHeading: "workspace-heading flex flex-wrap items-start justify-between gap-4",
   buddy: "relative top-0",
   buddyPanel: "absolute right-0 z-20 mt-1.5 w-[min(300px,80vw)] rounded-xl border border-slate-200 bg-white p-4 shadow-lg",
-  groupNote: "inline-block rounded-md border border-red-200 bg-red-50 px-2.5 py-1 text-sm font-semibold text-red-700",
+  groupNote: "inline-block rounded-md border border-amber-200 bg-amber-50 px-2.5 py-1 text-sm font-semibold text-amber-900",
   anytime: "mt-6",
 } as const;
 

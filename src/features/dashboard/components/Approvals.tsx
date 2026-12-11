@@ -15,7 +15,7 @@ export function Approvals({ tasks, loading, selectedRequestId, onUpdate, onReque
 }) {
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-end justify-between gap-4">
+      <div className="workspace-heading flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="font-heading text-3xl font-bold tracking-tight text-[#14243D]">Approval queue</h1>
           <p className="mt-1 text-sm text-slate-500">Open a request to review its description and requester before making a decision.</p>

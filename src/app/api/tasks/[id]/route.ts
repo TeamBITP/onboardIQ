@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { Prisma } from "@prisma/client";
 import { NextRequest, NextResponse } from "next/server";
 import { getSession } from "@/server/auth";
@@ -32,6 +33,7 @@ export async function PATCH(
     return NextResponse.json({ error: "Only the request owner can mark a request complete." }, { status: 403 });
   }
 
+  const status = body.status;
   const { id } = await params;
   try {
     const task = await prisma.onboardingTask.findUnique({ where: { id } });
@@ -50,17 +52,45 @@ export async function PATCH(
       );
     }
 
-    const updated = await prisma.onboardingTask.update({
-      where: { id, status: task.status },
-      data: {
-        status: body.status,
-        activities: {
-          create: {
-            action: `Request ${body.status.toLowerCase().replace("_", " ")}`,
-            details: `Status updated by ${session.name}.`,
+    const updated = await prisma.$transaction(async (tx) => {
+      const updatedTask = await tx.onboardingTask.update({
+        where: { id, status: task.status },
+        data: {
+          status,
+          activities: {
+            create: {
+              action: `Request ${status.toLowerCase().replace("_", " ")}`,
+              details: `Status updated by ${session.name}.`,
+            },
           },
         },
-      },
+      });
+
+      if (status === "APPROVED" || status === "REJECTED") {
+        // Older requests used a shared owner and recorded the requester in the submission message.
+        const recipientUsername = task.owner === "Onboarding support"
+          ? (await tx.teamMessage.findUnique({
+              where: { requestId: id },
+              select: { senderUsername: true },
+            }))?.senderUsername
+          : task.owner;
+
+        if (recipientUsername) {
+          await tx.teamMessage.create({
+            data: {
+              id: randomUUID(),
+              senderUsername: session.username,
+              senderName: session.name,
+              senderRole: session.role,
+              recipientUsername,
+              decisionRequestId: id,
+              text: `Your request for ${task.title} has been ${status === "APPROVED" ? "approved" : "declined"}.`,
+            },
+          });
+        }
+      }
+
+      return updatedTask;
     });
     return NextResponse.json(updated);
   } catch (error) {

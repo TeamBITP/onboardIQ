@@ -2,7 +2,6 @@
 
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
-import { Footer } from "@/components/layout/Footer";
 import { Sidebar } from "@/components/layout/Sidebar";
 import { Topbar } from "@/components/layout/Topbar";
 import { NoticeBanner } from "@/components/ui/NoticeBanner";
@@ -82,7 +81,8 @@ export function Home() {
   useEffect(() => {
     if (managerOnboarding || employeeTracking) router.replace("/");
   }, [managerOnboarding, employeeTracking, router]);
-  const chat = useChatInbox(user?.username, user?.role === "manager" || section === "Chat");
+  const chat = useChatInbox(user?.username, Boolean(user));
+  const isAssistant = section === "AI assistant";
   const requestFilter: RequestFilter =
     searchParams.get("filter") === "pending" ? "pending" : "all";
 
@@ -209,21 +209,26 @@ export function Home() {
         }
       />
 
-      <section className="ml-64 min-w-0 flex-1 bg-background max-[1000px]:ml-[215px] max-[720px]:ml-[58px]">
+      <section className={`workspace-canvas ml-64 flex min-w-0 flex-1 flex-col max-[1000px]:ml-[215px] max-[720px]:ml-[58px] ${isAssistant ? "h-dvh overflow-hidden" : ""}`}>
         <Topbar
           key={user.username}
           user={user}
           section={section}
           notifications={chat.inbox?.notifications ?? []}
           onNotificationsRead={chat.reload}
-          onSelectApprovals={() => {
-            void refresh();
-            navigate("Approvals");
+          onOpenNotification={(message) => {
+            const requestId = message.decisionRequestId ?? message.requestId ?? undefined;
+            if (user.role === "manager" && message.requestId) {
+              void refresh(requestId);
+              navigate("Approvals", undefined, requestId);
+            } else {
+              navigate(requestId ? "My requests" : "Chat", undefined, requestId);
+            }
           }}
           onSignOut={() => void handleSignOut()}
         />
 
-        <div className="mx-auto w-full max-w-[1440px] px-[clamp(22px,4vw,57px)] pb-[25px] pt-[35px] max-[720px]:px-4">
+        <div className={`mx-auto w-full max-w-[1440px] ${isAssistant ? "flex min-h-0 flex-1 flex-col px-2 py-2 sm:px-5 sm:py-4 xl:px-8" : "px-[clamp(22px,4vw,57px)] py-5 max-[720px]:px-3 sm:py-8"}`}>
           <NoticeBanner message={notice} onDismiss={() => setNotice("")} />
 
           {section === "Overview" && (
@@ -270,7 +275,6 @@ export function Home() {
               query={query}
               sending={sending}
               progress={workflowProgress}
-              canCreateRequest={user.role === "user"}
               onQueryChange={setQuery}
               onSend={(text) => void sendMessage(text)}
               onRequest={() => setRequestForm("general")}
@@ -338,7 +342,6 @@ export function Home() {
             />
           )}
 
-          <Footer />
         </div>
       </section>
 

@@ -226,38 +226,8 @@ export async function orchestrateOnboardingRequest(params: {
   const workflowPrompt = genericRequest ? "Raise an onboarding support request" : params.prompt;
   const explicitPlan = fallbackRoute(workflowPrompt);
   const plan = explicitPlan.agents.includes("TASK") ? explicitPlan : await routeRequest(workflowPrompt);
-  // Managers may ask informational queries, but cannot create employee approval requests.
-  const managerBlockedTaskCreation =
-    params.user.role !== "user" && plan.agents.includes("TASK");
-  const effectiveAgents = managerBlockedTaskCreation
-    ? plan.agents.filter((agent) => agent !== "TASK" && agent !== "MAIL")
-    : plan.agents;
-  const effectiveSteps = managerBlockedTaskCreation
-    ? plan.steps.filter((step) => step.agent !== "TASK" && step.agent !== "MAIL")
-    : plan.steps;
-  const effectiveRequiresApproval = managerBlockedTaskCreation ? false : plan.requiresApproval;
-
   const requestDescription = params.requestDescription?.trim();
-  const needsRequestDescription = effectiveAgents.includes("TASK") && !requestDescription;
-
-  if (managerBlockedTaskCreation && effectiveAgents.length === 0) {
-    params.onProgress?.({ type: "plan", steps: [] });
-    params.onProgress?.({ type: "summarizing" });
-    return {
-      workflowId,
-      userMessage: params.prompt,
-      intent: plan.intent,
-      agents: [],
-      requiresApproval: false,
-      summary:
-        "Manager accounts can ask informational onboarding questions, but only employee accounts can submit onboarding requests for approval.",
-      steps: [],
-      status: "COMPLETED",
-      executions: [],
-      sources: [],
-      errors: [],
-    };
-  }
+  const needsRequestDescription = plan.agents.includes("TASK") && !requestDescription;
 
   if (
     needsRequestDescription ||
@@ -294,7 +264,7 @@ export async function orchestrateOnboardingRequest(params: {
     };
   }
 
-  params.onProgress?.({ type: "plan", steps: effectiveSteps });
+  params.onProgress?.({ type: "plan", steps: plan.steps });
 
   const state = createWorkflowState({
     workflowId,
@@ -302,9 +272,9 @@ export async function orchestrateOnboardingRequest(params: {
     requestDescription,
     user: params.user,
     intent: plan.intent,
-    selectedAgents: effectiveAgents,
-    plan: effectiveSteps,
-    requiresApproval: effectiveRequiresApproval,
+    selectedAgents: plan.agents,
+    plan: plan.steps,
+    requiresApproval: plan.requiresApproval,
     clarificationPrompt: plan.clarificationPrompt,
   });
 
@@ -326,13 +296,9 @@ export async function orchestrateOnboardingRequest(params: {
     }
   }
 
-  const executions = effectiveSteps
+  const executions = plan.steps
     .map((step) => state.executions[step.agent])
     .filter((record): record is AgentExecutionRecord => Boolean(record));
-
-  const finalSummary = managerBlockedTaskCreation
-    ? `${state.finalResponse} Note: Manager accounts can ask informational questions, but only employee accounts can submit onboarding requests for approval.`
-    : state.finalResponse;
 
   return {
     workflowId: state.workflowId,
@@ -340,7 +306,7 @@ export async function orchestrateOnboardingRequest(params: {
     intent: state.intent,
     agents: state.selectedAgents,
     requiresApproval: state.requiresApproval,
-    summary: finalSummary,
+    summary: state.finalResponse,
     requestConfirmation: buildVerifiedTaskConfirmation(state) ?? undefined,
     steps: state.plan,
     status: state.status,

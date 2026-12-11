@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useRef } from "react";
-import { ArrowRight, BookOpen, Check, Circle, CircleHelp, ClipboardList, GitBranch, LoaderCircle, MessagesSquare, Send, ShieldCheck } from "lucide-react";
+import { ArrowRight, BookOpen, Check, Circle, CircleHelp, ClipboardList, GitBranch, LoaderCircle, Send, Sparkles } from "lucide-react";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -16,7 +16,6 @@ export interface AssistantProps {
   query: string;
   sending: boolean;
   progress: WorkflowProgress[];
-  canCreateRequest: boolean;
   onQueryChange: (value: string) => void;
   onSend: (text?: string) => void;
   onRequest: () => void;
@@ -47,16 +46,157 @@ function WorkflowActivity({ events, sending, hasReply }: { events: WorkflowProgr
     return <li key={label} className="flex items-start gap-3" data-state={status}><span className={cn("grid h-8 w-8 shrink-0 place-items-center rounded-full", status === "RUNNING" ? "bg-blue-100 text-blue-700" : status === "COMPLETED" ? "bg-emerald-100 text-emerald-700" : status === "FAILED" ? "bg-red-100 text-red-700" : "bg-slate-100 text-slate-500")}><Icon className={status === "RUNNING" ? "animate-spin" : undefined} size={16} aria-hidden="true" /></span><div className="min-w-0 pt-1"><strong className="block text-sm text-[#14243D]">{label}</strong><span className="text-xs text-slate-500">{STEP_LABELS[status]}{description && ` · ${description}`}</span></div></li>;
   }
 
-  return <aside className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm" aria-labelledby="workflow-heading"><div className="flex items-center gap-2 text-teal-700"><GitBranch size={20} aria-hidden="true" /><h2 id="workflow-heading" className="font-heading text-base font-bold text-[#14243D]">Workflow activity</h2></div><p className="mt-3 text-sm text-slate-500" role="status" aria-atomic="true">{current}</p><ol className="mt-5 grid gap-4">{step("Employee chat", "COMPLETED")}{step("Orchestrator agent", plan ? "COMPLETED" : sending ? "RUNNING" : "FAILED")}{plan?.steps.map(({ agent, dependsOn }) => step(AGENT_LABELS[agent] ?? agent, statuses.get(agent) ?? "PENDING", dependsOn.length ? `After ${dependsOn.map((dep) => AGENT_LABELS[dep] ?? dep).join(", ")}` : undefined))}{step("Final response", hasReply && !sending ? "COMPLETED" : !sending ? "FAILED" : summarizing ? "RUNNING" : "PENDING")}</ol></aside>;
+  return <aside className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm" aria-label="Workflow activity"><div className="flex items-center gap-2 text-teal-700"><GitBranch size={20} aria-hidden="true" /><h2 className="font-heading text-base font-bold text-[#14243D]">Workflow activity</h2></div><p className="mt-3 text-sm text-slate-500" role="status" aria-atomic="true">{current}</p><ol className="mt-5 grid gap-4">{step("Assistant chat", "COMPLETED")}{step("Orchestrator agent", plan ? "COMPLETED" : sending ? "RUNNING" : "FAILED")}{plan?.steps.map(({ agent, dependsOn }) => step(AGENT_LABELS[agent] ?? agent, statuses.get(agent) ?? "PENDING", dependsOn.length ? `After ${dependsOn.map((dep) => AGENT_LABELS[dep] ?? dep).join(", ")}` : undefined))}{step("Final response", hasReply && !sending ? "COMPLETED" : !sending ? "FAILED" : summarizing ? "RUNNING" : "PENDING")}</ol></aside>;
+}
+
+function AssistantMessage({ message }: { message: ChatMessage }) {
+  const createdRequest = extractCreatedRequest(message.workflow);
+  const confirmation = message.workflow?.requestConfirmation;
+  const reply = createdRequest && confirmation ? message.text.replace(confirmation, "").trim() : message.text;
+  const mail = message.workflow?.executions.find(({ agent }) => agent === "MAIL");
+  const own = message.role === "user";
+
+  return (
+    <article className={cn("flex items-start gap-2.5", own && "justify-end")}>
+      {!own && (
+        <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-indigo-100 text-indigo-700" aria-hidden="true">
+          <Sparkles size={17} />
+        </span>
+      )}
+      <div className="min-w-0 max-w-[85%] space-y-3">
+        <h2 className={cn("text-xs font-bold text-muted-foreground", own && "text-right")}>
+          {own ? "You" : "OnboardIQ assistant"}
+        </h2>
+        {reply && (
+          <div className={cn(
+            "whitespace-pre-wrap rounded-2xl px-3.5 py-3 text-sm leading-relaxed [overflow-wrap:anywhere] sm:px-4",
+            own ? "rounded-tr-sm bg-primary text-white" : "rounded-tl-sm border border-blue-200/80 bg-white font-semibold text-foreground shadow-sm",
+          )}>
+            {own ? reply : reply.split(/\*\*([^*\n]+)\*\*/g).map((part, index) =>
+              index % 2 ? <strong className="font-bold text-indigo-900" key={index}>{part}</strong> : part,
+            )}
+          </div>
+        )}
+        {createdRequest && (
+          <div className="rounded-xl border border-teal-200 bg-teal-50 p-3">
+            <h3 className="mb-2 flex items-center gap-1.5 text-xs font-bold text-teal-800"><ClipboardList size={14} /> Request created</h3>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <strong className="text-sm text-foreground">{createdRequest.title}</strong>
+              <StatusBadge status={createdRequest.status} />
+            </div>
+            <p className="mt-1 text-xs text-muted-foreground">{createdRequest.category}</p>
+            <Link className="mt-2 inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline" href={{ pathname: "/", query: { section: "requests", request: createdRequest.taskId } }}>
+              View request {createdRequest.requestNumber}<ArrowRight size={13} aria-hidden="true" />
+            </Link>
+            {mail?.data?.sent === true && <p className="mt-1 text-xs text-muted-foreground">The approval notification was sent by email.</p>}
+            {mail?.data?.sent === false && <p className="mt-1 text-xs text-muted-foreground">The notification email could not be sent.</p>}
+          </div>
+        )}
+        {message.workflow && (
+          <details className="text-sm">
+            <summary className="cursor-pointer font-semibold text-primary">View workflow details</summary>
+            <div className="mt-2 rounded-xl border border-border bg-white p-3">
+              <dl className="space-y-1 text-xs text-muted-foreground [overflow-wrap:anywhere]">
+                <div><dt className="inline font-bold text-foreground">Workflow </dt><dd className="inline">{message.workflow.workflowId}</dd></div>
+                <div><dt className="inline font-bold text-foreground">Status </dt><dd className="inline">{message.workflow.status.replaceAll("_", " ")}</dd></div>
+                <div><dt className="inline font-bold text-foreground">Agents </dt><dd className="inline">{message.workflow.agents.join(", ") || "Direct reply"}</dd></div>
+              </dl>
+              {message.workflow.requiresApproval && <p className="mt-2 text-xs font-bold text-amber-800">Approval required</p>}
+              {message.workflow.executions.map((execution) => (
+                <div className="mt-3 border-t border-border pt-2" key={execution.agent}>
+                  <strong className="block text-xs text-foreground">{execution.agent} / {execution.status.replaceAll("_", " ")}</strong>
+                  <span className="text-xs text-muted-foreground">{execution.output}</span>
+                </div>
+              ))}
+            </div>
+          </details>
+        )}
+        {!!message.sources?.length && (
+          <details className="text-sm">
+            <summary className="cursor-pointer font-semibold text-primary"><BookOpen className="mr-1 inline" size={14} aria-hidden="true" /> Sources ({message.sources.length})</summary>
+            <div className="mt-2 grid gap-2">
+              {message.sources.map((source) => (
+                <div className="rounded-xl border border-border bg-white p-3" key={source.id}>
+                  <strong className="block text-sm text-foreground">{source.title}</strong>
+                  <p className="text-xs text-muted-foreground">{source.category} / {source.location}</p>
+                  {source.isDemo && <p className="mt-1 text-xs font-semibold text-amber-800">Example data</p>}
+                  <p className="mt-2 text-xs leading-relaxed text-muted-foreground">{source.body}</p>
+                </div>
+              ))}
+            </div>
+          </details>
+        )}
+      </div>
+    </article>
+  );
 }
 
 /** Conversational onboarding assistant backed by local records and orchestration. */
-export function Assistant({ messages, awaitingDescription, query, sending, progress, canCreateRequest, onQueryChange, onSend, onRequest }: AssistantProps) {
+export function Assistant({ messages, awaitingDescription, query, sending, progress, onQueryChange, onSend, onRequest }: AssistantProps) {
   const thread = useRef<HTMLDivElement>(null);
-  useEffect(() => { const element = thread.current; if (element) element.scrollTop = element.scrollHeight; }, [messages, sending]);
+  const showActivity = sending || progress.length > 0;
 
-  return <div className="space-y-6"><div><h1 className="font-heading text-3xl font-bold tracking-tight text-[#14243D]">AI assistant</h1><p className="mt-1 text-sm text-slate-500">Answers based on local, structured onboarding records.</p></div><div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_300px]"><Card className="overflow-hidden shadow-sm"><div className="flex items-center gap-3 border-b border-slate-100 px-5 py-4"><div className="grid h-10 w-10 place-items-center rounded-lg bg-teal-600 text-white"><MessagesSquare size={21} aria-hidden="true" /></div><div className="min-w-0 flex-1"><strong className="block text-sm text-[#14243D]">OnboardIQ assistant</strong><span className="text-xs text-slate-500">Local search · Bengaluru demo</span></div><span className="hidden items-center gap-1.5 text-xs font-semibold text-emerald-700 sm:flex"><ShieldCheck size={14} /> Local onboarding records</span></div><div className="max-h-[480px] min-h-[280px] space-y-5 overflow-y-auto px-5 py-5" ref={thread} role="log" aria-label="Conversation">
-    {messages.map((message, index) => { const createdRequest = extractCreatedRequest(message.workflow); const confirmation = message.workflow?.requestConfirmation; const reply = createdRequest && confirmation ? message.text.replace(confirmation, "").trim() : message.text; const mail = message.workflow?.executions.find(({ agent }) => agent === "MAIL"); return <div className={cn("flex items-start gap-2", message.role === "user" && "justify-end")} key={`${message.role}-${index}`}>{message.role === "assistant" && <div className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-teal-600 text-white"><MessagesSquare size={16} aria-hidden="true" /></div>}<div className="max-w-[85%] space-y-3"><div className={cn("whitespace-pre-wrap rounded-xl px-3 py-2.5 text-sm leading-relaxed", message.role === "user" ? "rounded-tr-sm bg-blue-600 text-white" : "rounded-tl-sm bg-slate-100 text-slate-700")}>{reply}</div>{createdRequest && <div><div className="mb-1.5 flex items-center gap-1 text-[10px] font-bold tracking-wider text-slate-500"><ClipboardList size={12} /> CREATED REQUEST</div><div className="rounded-lg border border-blue-100 bg-blue-50/60 p-3"><div className="flex flex-wrap items-center justify-between gap-2"><strong className="text-sm text-[#14243D]">{createdRequest.title}</strong><StatusBadge status={createdRequest.status} /></div><div className="mt-1 text-xs text-slate-500">ID: {createdRequest.taskId} · {createdRequest.category}</div><Link className="mt-2 inline-flex items-center gap-1 text-xs font-semibold text-blue-700 hover:underline" href={{ pathname: "/", query: { section: "requests", request: createdRequest.taskId } }}>View request {createdRequest.requestNumber}<ArrowRight size={13} aria-hidden="true" /></Link>{mail?.data?.sent === true && <p className="mt-1 text-xs text-slate-500">Your manager was notified by email.</p>}{mail?.data?.sent === false && <p className="mt-1 text-xs text-slate-500">The notification email could not be sent.</p>}</div></div>}{message.workflow && <details className="text-sm"><summary className="cursor-pointer font-semibold text-blue-700">View workflow details</summary><div className="mt-2 rounded-lg border border-slate-200 bg-slate-50 p-3"><div className="flex flex-wrap gap-1.5"><span className="rounded bg-white px-2 py-1 text-[10px] font-bold tracking-wide text-slate-600">WORKFLOW: {message.workflow.workflowId}</span><span className="rounded bg-white px-2 py-1 text-[10px] font-bold tracking-wide text-slate-600">STATUS: {message.workflow.status.replaceAll("_", " ")}</span><span className="rounded bg-white px-2 py-1 text-[10px] font-bold tracking-wide text-slate-600">AGENTS: {message.workflow.agents.join(" → ") || "Direct reply"}</span>{message.workflow.requiresApproval && <span className="rounded bg-amber-100 px-2 py-1 text-[10px] font-bold tracking-wide text-amber-800">APPROVAL REQUIRED</span>}</div>{message.workflow.executions.map((execution) => <div className="mt-3 border-t border-slate-200 pt-2" key={execution.agent}><strong className="block text-xs text-[#14243D]">{execution.agent} · {execution.status.replaceAll("_", " ")}</strong><span className="text-xs text-slate-500">{execution.output}</span></div>)}</div></details>}{message.sources && message.sources.length > 0 && <div><div className="mb-1.5 flex items-center gap-1 text-[10px] font-bold tracking-wider text-slate-500"><BookOpen size={12} /> KNOWLEDGE USED</div><div className="grid gap-2">{message.sources.map((source) => <div className="rounded-lg border border-slate-200 bg-white p-3" key={source.id}><strong className="block text-sm text-[#14243D]">{source.title}</strong><span className="text-xs text-slate-500">{source.category} · {source.location}</span>{source.isDemo && <span className="mt-1 block text-[10px] font-bold tracking-wide text-amber-700">DEMO DATA</span>}<p className="mt-2 text-xs leading-relaxed text-slate-600">{source.body}</p></div>)}</div></div>}</div></div>; })}
-    {sending && <p className="pl-9 text-xs text-slate-500" role="status">Your reply is in progress.</p>}
-  </div>{messages.length < 2 && <div className="border-t border-slate-100 px-5 py-3"><span className="mb-2 block text-[10px] font-bold tracking-wider text-slate-400">TRY ASKING</span><div className="flex flex-wrap gap-2">{EXAMPLE_PROMPTS.map((example) => <Button type="button" variant="outline" size="sm" className="h-auto whitespace-normal text-left text-xs" key={example} disabled={sending} onClick={() => onSend(example)}>{example}<ArrowRight size={13} /></Button>)}</div></div>}<form className="mx-5 my-3 flex items-center gap-2 rounded-lg border border-slate-200 p-1.5 focus-within:border-blue-400 focus-within:ring-2 focus-within:ring-blue-100" onSubmit={(event) => { event.preventDefault(); onSend(); }}><input className="h-9 min-w-0 flex-1 border-0 bg-transparent px-2 text-sm text-slate-700 outline-none placeholder:text-slate-400" value={query} onChange={(event) => onQueryChange(event.target.value)} placeholder={awaitingDescription ? "Enter the request description…" : "Ask a question about your onboarding…"} aria-label={awaitingDescription ? "Request description" : "Ask the assistant"} /><Button type="submit" size="sm" disabled={!query.trim() || sending} aria-label="Send"><Send size={16} /><span className="hidden sm:inline">Send</span></Button></form><p className="px-5 pb-4 text-center text-[11px] text-slate-400">Demo content may be incomplete. For authoritative information, contact your Wipro onboarding representative.</p></Card>{(sending || progress.length > 0) && <WorkflowActivity events={progress} sending={sending} hasReply={Boolean(messages.at(-1)?.workflow)} />}</div>{canCreateRequest && <Button type="button" variant="ghost" className="mx-auto flex text-sm text-blue-700 hover:bg-blue-50" onClick={onRequest}><CircleHelp size={16} /> Need someone to take action? <strong>Create a request</strong><ArrowRight size={15} /></Button>}</div>;
+  useEffect(() => {
+    const element = thread.current;
+    if (element) element.scrollTop = element.scrollHeight;
+  }, [messages, sending]);
+
+  return (
+    <div className={cn("grid min-h-0 flex-1 gap-4", showActivity && "xl:grid-cols-[minmax(0,1fr)_minmax(230px,28%)]")}>
+      <Card className="flex min-h-0 min-w-0 flex-col overflow-hidden border-blue-200/80 shadow-lg shadow-blue-950/10">
+        <header className="flex shrink-0 items-center gap-2.5 bg-linear-to-r from-[#15274a] via-[#233c80] to-[#15566a] px-3 py-3 text-white sm:px-5">
+          <span className="grid size-9 shrink-0 place-items-center rounded-xl border border-white/25 bg-white/15 backdrop-blur-md" aria-hidden="true"><Sparkles size={19} /></span>
+          <div className="min-w-0 flex-1">
+            <h1 className="text-base font-bold tracking-tight sm:text-xl">AI assistant</h1>
+            <p className="hidden text-xs text-blue-100 sm:block">Onboarding guidance and support requests</p>
+          </div>
+          <Button type="button" variant="outline" size="sm" className="border-white/25 bg-white/10 px-2 text-white hover:bg-white/20 hover:text-white sm:px-3" onClick={onRequest} aria-label="Create a request">
+              <CircleHelp size={16} aria-hidden="true" /><span className="hidden sm:inline">New request</span>
+          </Button>
+        </header>
+
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain bg-linear-to-br from-blue-50 via-[#f1f6fc] to-teal-50 px-3 py-4 sm:px-6 sm:py-6" ref={thread} role="log" aria-label="Conversation" tabIndex={0}>
+          <div className="mx-auto max-w-3xl space-y-5">
+            {messages.map((message, index) => <AssistantMessage message={message} key={`${message.role}-${index}`} />)}
+            {messages.length < 2 && (
+              <div className="pl-[42px]">
+                <h2 className="mb-2 text-xs font-bold text-muted-foreground">Suggested questions</h2>
+                <div className="flex flex-wrap gap-2">
+                  {EXAMPLE_PROMPTS.map((example) => (
+                    <Button type="button" variant="outline" size="sm" className="h-auto max-w-full whitespace-normal border-blue-200 bg-white px-2.5 py-2 text-left text-primary" key={example} disabled={sending} onClick={() => onSend(example)}>
+                      {example}<ArrowRight className="shrink-0" size={13} aria-hidden="true" />
+                    </Button>
+                  ))}
+                </div>
+              </div>
+            )}
+            {showActivity && (
+              <details className="rounded-xl border border-teal-200 bg-white xl:hidden">
+                <summary className="cursor-pointer px-3 py-2 text-sm font-semibold text-teal-800">Workflow activity</summary>
+                <WorkflowActivity events={progress} sending={sending} hasReply={Boolean(messages.at(-1)?.workflow)} />
+              </details>
+            )}
+            {sending && <p className="pl-[42px] text-sm text-muted-foreground" role="status">Preparing your reply...</p>}
+          </div>
+        </div>
+
+        <div className="shrink-0 border-t border-blue-200 bg-white p-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))] sm:px-5 sm:py-3">
+          <form className="mx-auto max-w-3xl" onSubmit={(event) => { event.preventDefault(); onSend(); }}>
+            <label htmlFor="assistant-query" className="mb-1.5 block text-xs font-bold text-foreground">{awaitingDescription ? "Request description" : "Message the assistant"}</label>
+            <div className="flex items-center gap-1.5 rounded-xl border border-blue-300 bg-blue-50/75 p-1.5 focus-within:border-primary focus-within:ring-2 focus-within:ring-blue-200">
+              <input id="assistant-query" className="h-10 min-w-0 flex-1 rounded-md border-0 bg-transparent px-1.5 text-base text-foreground placeholder:text-muted-foreground focus-visible:outline-none sm:px-2 sm:text-sm" value={query} onChange={(event) => onQueryChange(event.target.value)} placeholder={awaitingDescription ? "Describe what you need" : "Ask about onboarding"} />
+              <Button type="submit" className="assistant-action size-10 shrink-0 px-0 sm:w-auto sm:px-4" disabled={!query.trim() || sending} aria-label="Send">
+                <Send size={17} aria-hidden="true" /><span className="hidden sm:inline">Send</span>
+              </Button>
+            </div>
+          </form>
+        </div>
+      </Card>
+      {showActivity && (
+        <div className="hidden min-h-0 overflow-y-auto overscroll-contain xl:block">
+          <WorkflowActivity events={progress} sending={sending} hasReply={Boolean(messages.at(-1)?.workflow)} />
+        </div>
+      )}
+    </div>
+  );
 }

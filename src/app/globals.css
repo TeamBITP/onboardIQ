@@ -1,29 +1,29 @@
 @import "tailwindcss";
 
 @theme {
-  --color-background: #f8fafc;
-  --color-foreground: #14243d;
+  --color-background: #eef4f9;
+  --color-foreground: #172942;
   --color-card: #ffffff;
-  --color-card-foreground: #14243d;
-  --color-primary: #1769d2;
+  --color-card-foreground: #172942;
+  --color-primary: #214fc4;
   --color-primary-foreground: #ffffff;
-  --color-secondary: #eaf2ff;
-  --color-secondary-foreground: #1769d2;
-  --color-muted: #f1f5f9;
-  --color-muted-foreground: #64748b;
+  --color-secondary: #e5edff;
+  --color-secondary-foreground: #214fc4;
+  --color-muted: #eaf1f8;
+  --color-muted-foreground: #52657c;
   --color-accent: #e6fffb;
-  --color-accent-foreground: #0d9488;
-  --color-border: #e2e8f0;
+  --color-accent-foreground: #0a716b;
+  --color-border: #d5e2ef;
   --color-input: #cbd5e1;
-  --color-ring: #1769d2;
+  --color-ring: #214fc4;
   --color-destructive: #dc4444;
   --color-destructive-foreground: #ffffff;
-  --color-brand-blue: #1769d2;
-  --color-brand-teal: #0d9488;
+  --color-brand-blue: #214fc4;
+  --color-brand-teal: #0a716b;
   --color-success: #16a34a;
   --color-warning: #d97706;
   --color-error: #dc4444;
-  --color-neutral: #64748b;
+  --color-neutral: #52657c;
   --font-sans: var(--font-geist-sans), Inter, sans-serif;
   --font-heading: var(--font-geist-sans), Inter, sans-serif;
   --font-mono: var(--font-geist-mono), monospace;
@@ -34,11 +34,10 @@
   input,
   textarea,
   select {
-    font: inherit;
+    font-family: inherit;
   }
 
   button {
-    color: inherit;
     cursor: pointer;
   }
 
@@ -46,9 +45,21 @@
   input:focus-visible,
   textarea:focus-visible,
   select:focus-visible {
-    outline: 3px solid #1769d2;
+    outline: 3px solid #214fc4;
     outline-offset: 2px;
   }
+}
+
+@utility workspace-heading {
+  @apply rounded-2xl border border-blue-200/70 bg-linear-to-br from-blue-100/85 via-white to-teal-50 p-5 shadow-sm sm:p-7;
+}
+
+@utility workspace-canvas {
+  background-image: radial-gradient(ellipse at top right, #d8e8fa 0, transparent 45%), radial-gradient(ellipse at 0 35%, #e2f2f1 0, transparent 46%);
+}
+
+@utility assistant-action {
+  @apply bg-linear-to-br from-indigo-700 via-blue-700 to-sky-700 text-white shadow-lg shadow-blue-900/25 hover:brightness-110;
 }
 
 @media (prefers-reduced-motion: reduce) {

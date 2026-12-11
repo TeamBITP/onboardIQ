@@ -1,6 +1,7 @@
 "use client";
 
-import { ArrowRight, ChevronDown, Command, MapPin, ShieldCheck } from "lucide-react";
+import { ArrowRight, ChevronDown, Command, MapPin } from "lucide-react";
+import { cn } from "@/lib/utils";
 import { NAV_ITEMS } from "@/lib/constants";
 import type { Section, SessionUser } from "@/types";
 
@@ -21,10 +22,11 @@ export function Sidebar({ user, section, pendingCount, onSelectSection, onLocati
   );
 
   return (
-    <aside className="fixed inset-y-0 left-0 z-30 flex h-screen w-64 shrink-0 flex-col overflow-hidden overscroll-none border-r border-white/10 bg-[#10213c] px-[15px] py-6 text-slate-100 shadow-[4px_0_18px_rgba(7,26,51,0.12)] max-[1000px]:w-[215px] max-[720px]:w-[58px] max-[720px]:items-center max-[720px]:px-2">
+    <aside className="fixed inset-y-0 left-0 z-30 flex h-screen w-64 shrink-0 flex-col overflow-y-auto overscroll-contain border-r border-white/10 bg-linear-to-b from-[#101b36] via-[#142949] to-[#103e4a] px-[15px] py-6 text-slate-100 shadow-[4px_0_18px_rgba(7,26,51,0.12)] max-[1000px]:w-[215px] max-[720px]:w-[58px] max-[720px]:items-center max-[720px]:px-2">
       <a
         className="flex items-center gap-2.5 px-2 text-xl font-extrabold tracking-[-1px] text-white no-underline max-[720px]:p-0"
         href="#"
+        aria-label="OnboardIQ overview"
         onClick={(event) => {
           event.preventDefault();
           onSelectSection("Overview");
@@ -33,7 +35,7 @@ export function Sidebar({ user, section, pendingCount, onSelectSection, onLocati
         <span className="grid size-8 place-items-center rounded-[10px] bg-gradient-to-br from-[#2b82e0] to-[#1769d2] text-white shadow-[0_4px_10px_rgba(23,105,210,0.25)]">
           <Command size={19} strokeWidth={2.2} />
         </span>
-        <span>
+        <span className="max-[720px]:hidden">
           onboard<span className="text-[#56d3c1]">IQ</span>
         </span>
       </a>
@@ -49,35 +51,41 @@ export function Sidebar({ user, section, pendingCount, onSelectSection, onLocati
       </button>
 
       <div className="mb-2.5 mt-[30px] px-2 text-[9px] font-bold tracking-[1.15px] text-[#91a6c2] max-[720px]:hidden">MENU</div>
-      <nav className="grid gap-1 max-[720px]:mt-[30px] max-[720px]:w-full" aria-label="Main navigation">
-        {visibleNavItems.map(({ label, icon: Icon }) => (
-          <button
-            key={label}
-            type="button"
-            aria-current={section === label ? "page" : undefined}
-            onClick={() => onSelectSection(label)}
-            className={`flex min-h-10 items-center gap-2.5 rounded-lg px-2.5 text-left text-xs text-[#b7c5d8] transition hover:bg-white/10 hover:text-white max-[720px]:mx-auto max-[720px]:h-[42px] max-[720px]:w-[42px] max-[720px]:justify-center max-[720px]:p-0${label === "Chat" ? section === label ? " mt-2.5 min-h-[54px] border border-[#885318] bg-[#ffe6b3] px-[15px] text-[15px] font-[750] text-black shadow-[inset_0_0_0_2px_#885318] hover:bg-[#ffe9bc] hover:text-black focus-visible:outline-2 focus-visible:outline-white focus-visible:outline-offset-[3px] max-[720px]:w-[42px] max-[720px]:min-h-12 max-[720px]:rounded-[14px_14px_14px_5px] max-[720px]:px-0 [&_svg]:text-black" : " mt-2.5 min-h-[54px] border border-[#f7d58f] bg-[#f6bd66] px-[15px] text-[15px] font-[750] text-black shadow-[0_4px_12px_#080e1f38] hover:bg-[#ffe9bc] hover:text-black focus-visible:outline-2 focus-visible:outline-white focus-visible:outline-offset-[3px] max-[720px]:w-[42px] max-[720px]:min-h-12 max-[720px]:rounded-[14px_14px_14px_5px] max-[720px]:px-0 [&_svg]:text-black" : ""}${section === label && label !== "Chat" ? " bg-[#1769d233] font-bold text-white" : ""}`}
-            aria-label={label === "Chat" ? "Chat" : undefined}
-          >
-            <Icon size={label === "Chat" ? 22 : 18} strokeWidth={1.8} aria-hidden="true" />
-            <span className="max-[720px]:hidden">{label}</span>
-            {label === "Chat" && <ArrowRight className="max-[720px]:hidden" size={16} aria-hidden="true" />}
-            {label === "Approvals" && pendingCount > 0 && (
-              <span className="ml-auto min-w-5 rounded-full bg-[#df744c] px-1 text-center text-[10px] font-bold text-white">{pendingCount}</span>
-            )}
-          </button>
-        ))}
+      <nav className="grid w-full gap-1.5 max-[720px]:mt-[30px] max-[720px]:w-full" aria-label="Main navigation">
+        {visibleNavItems.map(({ label, icon: Icon }) => {
+          const active = section === label;
+          const assistant = label === "AI assistant";
+          const chat = label === "Chat";
+          return (
+            <button
+              key={label}
+              type="button"
+              aria-current={section === label ? "page" : undefined}
+              onClick={() => onSelectSection(label)}
+              className={cn(
+                "flex min-h-10 items-center gap-2.5 rounded-xl px-2.5 text-left text-xs font-medium text-slate-300 transition focus-visible:outline-white max-[720px]:mx-auto max-[720px]:size-[42px] max-[720px]:justify-center max-[720px]:p-0",
+                assistant
+                  ? "assistant-action my-1 min-h-14 border border-sky-300/55 px-3.5 text-sm font-bold backdrop-blur-md max-[720px]:min-h-12"
+                  : "hover:bg-white/10 hover:text-white",
+                assistant && active && "ring-2 ring-sky-200/80",
+                chat && "border border-teal-200/25 bg-teal-200/10 text-teal-100",
+                active && !assistant && "bg-white/15 font-bold text-white",
+              )}
+              aria-label={label}
+            >
+              <Icon size={assistant ? 21 : 18} strokeWidth={1.8} aria-hidden="true" />
+              <span className="max-[720px]:hidden">{label}</span>
+              {assistant && <ArrowRight className="ml-auto max-[720px]:hidden" size={15} aria-hidden="true" />}
+              {label === "Approvals" && pendingCount > 0 && (
+                <span className="ml-auto min-w-5 rounded-full bg-[#df744c] px-1 text-center text-[10px] font-bold text-white">{pendingCount}</span>
+              )}
+            </button>
+          );
+        })}
       </nav>
 
-      <div className="mt-auto max-[720px]:hidden">
-        <div className="flex items-center gap-2.5 rounded-lg border border-[#ffffff20] bg-[#16a9951a] px-2.5 py-2.5">
-          <ShieldCheck size={17} />
-          <div className="flex flex-col gap-1">
-            <strong className="text-[10px] text-[#e8f8f5]">Private by design</strong>
-            <span className="text-[9px] text-[#a9c5c6]">Workspace data</span>
-          </div>
-        </div>
-        <div className="mt-3 flex items-center gap-2.5 border-t border-white/10 px-1.5 pt-3.5">
+      <div className="mt-auto pt-5 max-[720px]:hidden">
+        <div className="flex items-center gap-2.5 border-t border-white/10 px-1.5 pt-3.5">
           <div className="grid size-8 shrink-0 place-items-center rounded-full bg-[#1769d2] text-[10px] font-bold text-white">{user.initials}</div>
           <div className="flex min-w-0 flex-col gap-[3px]">
             <strong className="truncate text-[10px] font-bold text-[#f5f8fd]">{user.name}</strong>

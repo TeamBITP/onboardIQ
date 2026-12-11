@@ -24,13 +24,17 @@ export async function GET(request: NextRequest) {
       orderBy: [{ createdAt: "desc" }, { id: "desc" }],
       take: 200,
     }),
-    session.role === "manager"
-      ? prisma.teamMessage.findMany({
-          where: { recipientUsername: session.username, requestId: { not: null }, readAt: null },
-          orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-          take: 50,
-        })
-      : [],
+    prisma.teamMessage.findMany({
+      where: {
+        recipientUsername: session.username,
+        readAt: null,
+        ...(session.role === "manager"
+          ? { OR: [{ requestId: { not: null } }, { decisionRequestId: { not: null } }] }
+          : {}),
+      },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      take: 50,
+    }),
   ]);
   return NextResponse.json({ peers, messages: messages.reverse(), notifications });
 }
@@ -72,8 +76,8 @@ export async function POST(request: NextRequest) {
 
 export async function PATCH(request: NextRequest) {
   const session = await getSession(request);
-  if (session?.role !== "manager") {
-    return NextResponse.json({ error: "Manager access is required." }, { status: 403 });
+  if (!session) {
+    return NextResponse.json({ error: "Sign in to update notifications." }, { status: 401 });
   }
   const body = await request.json().catch(() => null);
   const ids: unknown = body?.ids;
@@ -81,7 +85,14 @@ export async function PATCH(request: NextRequest) {
     return NextResponse.json({ error: "Invalid notification IDs." }, { status: 400 });
   }
   await prisma.teamMessage.updateMany({
-    where: { id: { in: ids }, recipientUsername: session.username, requestId: { not: null }, readAt: null },
+    where: {
+      id: { in: ids },
+      recipientUsername: session.username,
+      readAt: null,
+      ...(session.role === "manager"
+        ? { OR: [{ requestId: { not: null } }, { decisionRequestId: { not: null } }] }
+        : {}),
+    },
     data: { readAt: new Date() },
   });
   return new NextResponse(null, { status: 204 });

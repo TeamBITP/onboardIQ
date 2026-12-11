@@ -236,9 +236,6 @@ export function createAgentTools(deps: AgentToolDependencies = {}): Record<ToolN
         args: CreateRequestArgs,
         context: AgentContext,
       ): Promise<Record<string, unknown>> => {
-        if (context.user.role !== "user") {
-          throw new Error("Only employee accounts can submit onboarding requests.");
-        }
         if (!isOnboardingTopic(context.userMessage) || !hasActionRequestIntent(context.userMessage)) {
           throw new Error("Request creation is only permitted for explicit onboarding action requests.");
         }

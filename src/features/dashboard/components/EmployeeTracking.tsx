@@ -84,7 +84,7 @@ export function EmployeeTracking({ onMessage, onDecision }: {
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-start justify-between gap-4">
+      <div className="workspace-heading flex flex-wrap items-start justify-between gap-4">
         <div><h1 className="font-heading text-3xl font-bold tracking-tight text-[#14243D]">Employee tracking</h1><p className="mt-1 text-sm text-slate-500">Review first-week progress and requests for each employee.</p></div>
       </div>
       {loadError && (
@@ -122,13 +122,13 @@ export function EmployeeTracking({ onMessage, onDecision }: {
             <section className={`${styles.panel} bg-gradient-to-br from-white via-white to-blue-50`} aria-label="Employee profile">
               <div className={styles.heading}>
                 <div><h2 className="font-heading text-lg font-bold text-[#14243D]">{requestDisplayText(employee.name)}</h2><p className="mt-1 text-sm text-slate-500">{employee.profile?.jobTitle ?? "Job title not recorded"}</p></div>
-                <button type="button" className="inline-flex items-center gap-2 rounded-md border border-blue-200 bg-white px-3 py-2 text-sm font-semibold text-blue-700 shadow-sm hover:bg-blue-50" onClick={() => {
+                <button type="button" className="inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-white shadow-md shadow-blue-900/15 transition-colors hover:bg-blue-800" onClick={() => {
                   const firstName = employee.name.split(/\s+/)[0];
                   const message = completeCount === REQUIRED_STEPS.length
                     ? `Hi ${firstName}, thanks for completing your first-week checklist. Is there anything else you need help with?`
                     : `Hi ${firstName}, please update your first-week checklist when you have a chance. Let me know if you need help with any outstanding steps.`;
                   onMessage(employee, message);
-                }}><MessageCircle size={16} aria-hidden="true" /> Message in Chat</button>
+                }}><MessageCircle size={16} aria-hidden="true" /> Send Reminder</button>
               </div>
               <dl className={styles.profile}>
                 <div><dt>Joining date</dt><dd>{employee.profile ? joiningDate.format(new Date(employee.profile.joinedOn)) : "Not recorded"}</dd></div>

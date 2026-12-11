@@ -1,10 +1,10 @@
-import { BookOpen, ClipboardList, ListChecks, FileCheck2, LayoutDashboard, MessageCircle, MessagesSquare, Users } from "lucide-react";
+import { BookOpen, ClipboardList, ListChecks, FileCheck2, LayoutDashboard, MessagesSquare, Sparkles, Users } from "lucide-react";
 import type { ChatMessage, Section } from "@/types";
 
 export const NAV_ITEMS: { label: Section; icon: typeof LayoutDashboard }[] = [
   { label: "Overview", icon: LayoutDashboard },
   { label: "Onboarding", icon: ListChecks },
-  { label: "AI assistant", icon: MessageCircle },
+  { label: "AI assistant", icon: Sparkles },
   { label: "My requests", icon: ClipboardList },
   { label: "Notice board", icon: BookOpen },
   { label: "Approvals", icon: FileCheck2 },
@@ -13,14 +13,14 @@ export const NAV_ITEMS: { label: Section; icon: typeof LayoutDashboard }[] = [
 ];
 
 export const EXAMPLE_PROMPTS = [
-  "How do I register for cab service?",
-  "What do I need for application access?",
-  "What should I finish before joining my project?",
+  "How do I raise a laptop request?",
+  "Can you please raise a request for a new ID card?",
+  "Raise another onboarding request",
 ];
 
 export const INITIAL_ASSISTANT_MESSAGE: ChatMessage = {
   role: "assistant",
-  text: "Hi! I can help you find onboarding guidance for the Bengaluru demo office or submit a request. I only use records in this local prototype; I won't guess when an answer isn't available.",
+  text: "I can help you find **onboarding guidance** for the Bengaluru office or **create a support request**. Ask a question or start with one of the suggestions below.",
 };
 
 export const REQUEST_CATEGORIES = ["Facilities", "IT & Access", "Learning", "Other"] as const;

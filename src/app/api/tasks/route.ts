@@ -67,9 +67,6 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   const session = await getSession(request);
   if (!session) return NextResponse.json({ error: "Sign in to submit a request." }, { status: 401 });
-  if (session.role !== "user") {
-    return NextResponse.json({ error: "Only employee accounts can submit requests." }, { status: 403 });
-  }
 
   let input: Record<string, unknown>;
   try {

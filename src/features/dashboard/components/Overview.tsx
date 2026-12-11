@@ -58,7 +58,7 @@ export function Overview({
 
   return (
     <div className="space-y-7">
-      <div className="flex flex-wrap items-center justify-between gap-4">
+      <div className="workspace-heading flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="font-heading text-3xl font-bold tracking-tight text-[#14243D]">Welcome, {displayName}</h1>
           <p className="mt-1 text-sm text-slate-500">{canCreateRequest ? "Track your onboarding progress and support requests." : "Review onboarding requests and recent team activity."}</p>
@@ -113,7 +113,7 @@ export function Overview({
       </div>
 
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
-        <Card className="flex flex-col border-teal-100 bg-gradient-to-br from-white via-white to-teal-50/60 p-5 shadow-sm">
+        <Card className="flex flex-col border-indigo-200 bg-linear-to-br from-indigo-100/80 via-white to-teal-50 p-5 shadow-sm">
           <div className="flex items-center gap-3">
             <div className="grid h-9 w-9 place-items-center rounded-lg bg-teal-600 text-white">
               <Sparkles size={18} />
@@ -125,7 +125,7 @@ export function Overview({
           <p className="my-5 text-sm leading-relaxed text-slate-600">
             Find guidance on workplace access, facilities, and training.
           </p>
-          <Button type="button" className="self-start bg-teal-600 hover:bg-teal-700" onClick={onChat}>
+          <Button type="button" className="assistant-action self-start" onClick={onChat}>
             Ask the assistant <ArrowRight size={16} />
           </Button>
         </Card>
