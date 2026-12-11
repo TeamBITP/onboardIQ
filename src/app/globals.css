@@ -24,9 +24,31 @@
   --color-warning: #d97706;
   --color-error: #dc4444;
   --color-neutral: #64748b;
+  --sidebar-surface: #f8f9ff;
+  --sidebar-border: rgba(124, 92, 246, 0.13);
+  --sidebar-ink: #334155;
   --font-sans: var(--font-geist-sans), Inter, sans-serif;
   --font-heading: var(--font-geist-sans), Inter, sans-serif;
   --font-mono: var(--font-geist-mono), monospace;
+}
+
+@layer components {
+  .sidebar-shell {
+    background-image:
+      radial-gradient(circle at 12% 0%, rgba(196, 181, 253, 0.23), transparent 27%),
+      radial-gradient(circle at 100% 48%, rgba(186, 230, 253, 0.16), transparent 28%);
+  }
+
+  .sidebar-shell[data-collapsed="true"] ~ section {
+    margin-left: 76px !important;
+  }
+}
+
+@media (max-width: 720px) {
+  .sidebar-shell[data-collapsed="true"] ~ section,
+  .sidebar-shell ~ section {
+    margin-left: 58px !important;
+  }
 }
 
 @layer base {

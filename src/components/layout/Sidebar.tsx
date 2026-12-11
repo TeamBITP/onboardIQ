@@ -1,6 +1,13 @@
 "use client";
 
-import { ArrowRight, ChevronDown, Command, MapPin, ShieldCheck } from "lucide-react";
+import {
+  ArrowRight,
+  ChevronsLeft,
+  ChevronsRight,
+  Command,
+  Sparkles,
+} from "lucide-react";
+import { type CSSProperties, useState } from "react";
 import { NAV_ITEMS } from "@/lib/constants";
 import type { Section, SessionUser } from "@/types";
 
@@ -14,77 +21,61 @@ export interface SidebarProps {
 
 /** Primary application sidebar with workspace switcher, navigation, and user profile. */
 export function Sidebar({ user, section, pendingCount, onSelectSection, onLocationNotice }: SidebarProps) {
+  const [collapsed, setCollapsed] = useState(false);
   const visibleNavItems = NAV_ITEMS.filter(
     ({ label }) =>
       ((label !== "Approvals" && label !== "Employee tracking") || user.role === "manager") &&
       (label !== "Onboarding" || user.role === "user"),
   );
 
+  const toggleCollapsed = () => setCollapsed((current) => !current);
+
   return (
-    <aside className="fixed inset-y-0 left-0 z-30 flex h-screen w-64 shrink-0 flex-col overflow-hidden overscroll-none border-r border-white/10 bg-[#10213c] px-[15px] py-6 text-slate-100 shadow-[4px_0_18px_rgba(7,26,51,0.12)] max-[1000px]:w-[215px] max-[720px]:w-[58px] max-[720px]:items-center max-[720px]:px-2">
-      <a
-        className="flex items-center gap-2.5 px-2 text-xl font-extrabold tracking-[-1px] text-white no-underline max-[720px]:p-0"
-        href="#"
-        onClick={(event) => {
-          event.preventDefault();
-          onSelectSection("Overview");
-        }}
-      >
-        <span className="grid size-8 place-items-center rounded-[10px] bg-gradient-to-br from-[#2b82e0] to-[#1769d2] text-white shadow-[0_4px_10px_rgba(23,105,210,0.25)]">
-          <Command size={19} strokeWidth={2.2} />
-        </span>
-        <span>
-          onboard<span className="text-[#56d3c1]">IQ</span>
-        </span>
-      </a>
+    <aside
+      aria-label="Primary navigation"
+      data-collapsed={collapsed}
+      className="sidebar-shell group fixed inset-y-0 left-0 z-30 flex h-screen w-[var(--sidebar-width)] shrink-0 flex-col overflow-hidden border-r border-[var(--sidebar-border)] bg-[var(--sidebar-surface)] px-3 py-4 text-[var(--sidebar-ink)] shadow-[8px_0_30px_rgba(74,54,120,0.06)] transition-[width] duration-300 ease-[cubic-bezier(.22,1,.36,1)] max-[720px]:w-[72px] max-[720px]:items-center max-[720px]:px-2"
+      style={{ "--sidebar-width": collapsed ? "76px" : "256px" } as CSSProperties}
+      onKeyDown={(event) => {
+        if (event.key === "Escape" && !collapsed) toggleCollapsed();
+      }}
+    >
+      <div className="flex w-full items-center justify-between gap-2 px-1">
+        <button className="flex min-w-0 items-center gap-2.5 rounded-xl px-1.5 py-1.5 text-left outline-none transition hover:bg-white/70 focus-visible:ring-2 focus-visible:ring-violet-400/70" type="button" aria-label="Go to overview" onClick={() => onSelectSection("Overview")}>
+          <span className="relative grid size-9 shrink-0 place-items-center overflow-hidden rounded-[13px] bg-[linear-gradient(145deg,#6d5dfc,#8b5cf6_52%,#38bdf8)] text-white shadow-[0_8px_18px_rgba(113,91,246,0.25)]">
+            <span className="absolute -right-2 -top-2 size-6 rounded-full bg-white/30 blur-md" />
+            <Command className="relative" size={18} strokeWidth={2.4} />
+          </span>
+          <span className="truncate text-[15px] font-semibold tracking-[-0.04em] text-slate-900 transition-opacity duration-200 group-data-[collapsed=true]:pointer-events-none group-data-[collapsed=true]:w-0 group-data-[collapsed=true]:opacity-0 max-[720px]:pointer-events-none max-[720px]:w-0 max-[720px]:opacity-0">onboard<span className="text-violet-600">IQ</span></span>
+        </button>
+        <button className="grid size-8 shrink-0 place-items-center rounded-lg text-slate-400 transition hover:bg-white hover:text-slate-700 focus-visible:ring-2 focus-visible:ring-violet-400/70 group-data-[collapsed=true]:absolute group-data-[collapsed=true]:right-2 max-[720px]:hidden" type="button" aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"} aria-expanded={!collapsed} title={collapsed ? "Expand sidebar" : "Collapse sidebar"} onClick={toggleCollapsed}>
+          {collapsed ? <ChevronsRight size={17} /> : <ChevronsLeft size={17} />}
+        </button>
+      </div>
 
-      <div className="mb-2.5 mt-[39px] px-2 text-[9px] font-bold tracking-[1.15px] text-[#91a6c2] max-[720px]:hidden">WORKSPACE</div>
-      <button className="flex w-full items-center gap-2.5 rounded-[9px] border border-white/10 bg-white/5 px-2 py-2.5 text-left transition hover:bg-white/10 max-[720px]:hidden" type="button" onClick={onLocationNotice}>
-        <span className="grid size-[30px] shrink-0 place-items-center rounded-lg bg-[#16a99524] text-[#76e0d0]"><MapPin size={15} /></span>
-        <span className="flex min-w-0 flex-1 flex-col gap-[3px]">
-          <strong className="text-[11px] font-bold text-[#f5f8fd]">Wipro · Bengaluru</strong>
-          <small className="text-[10px] text-[#a7b8ce]">Kodathi office</small>
-        </span>
-        <ChevronDown size={15} className="shrink-0 text-[#a7b8ce]" />
-      </button>
+      <div className="mb-2 mt-8 flex w-full items-center gap-2 px-2 text-[9px] font-semibold uppercase tracking-[0.18em] text-slate-400 group-data-[collapsed=true]:mt-8 group-data-[collapsed=true]:justify-center group-data-[collapsed=true]:px-0 max-[720px]:mt-8">
+        <span className="group-data-[collapsed=true]:hidden max-[720px]:hidden">Workspace</span>
+        <span className="h-px flex-1 bg-violet-100 group-data-[collapsed=true]:hidden max-[720px]:hidden" />
+        <Sparkles className="hidden text-violet-400 group-data-[collapsed=true]:block max-[720px]:block" size={13} />
+      </div>
 
-      <div className="mb-2.5 mt-[30px] px-2 text-[9px] font-bold tracking-[1.15px] text-[#91a6c2] max-[720px]:hidden">MENU</div>
-      <nav className="grid gap-1 max-[720px]:mt-[30px] max-[720px]:w-full" aria-label="Main navigation">
-        {visibleNavItems.map(({ label, icon: Icon }) => (
-          <button
-            key={label}
-            type="button"
-            aria-current={section === label ? "page" : undefined}
-            onClick={() => onSelectSection(label)}
-            className={`flex min-h-10 items-center gap-2.5 rounded-lg px-2.5 text-left text-xs text-[#b7c5d8] transition hover:bg-white/10 hover:text-white max-[720px]:mx-auto max-[720px]:h-[42px] max-[720px]:w-[42px] max-[720px]:justify-center max-[720px]:p-0${label === "AI assistant" ? section === label ? " mt-2.5 min-h-[54px] border border-[#885318] bg-[#ffe6b3] px-[15px] text-[15px] font-[750] text-black shadow-[inset_0_0_0_2px_#885318] hover:bg-[#ffe9bc] hover:text-black focus-visible:outline-2 focus-visible:outline-white focus-visible:outline-offset-[3px] max-[720px]:w-[42px] max-[720px]:min-h-12 max-[720px]:rounded-[14px_14px_14px_5px] max-[720px]:px-0 [&_svg]:text-black" : " mt-2.5 min-h-[54px] border border-[#f7d58f] bg-[#f6bd66] px-[15px] text-[15px] font-[750] text-black shadow-[0_4px_12px_#080e1f38] hover:bg-[#ffe9bc] hover:text-black focus-visible:outline-2 focus-visible:outline-white focus-visible:outline-offset-[3px] max-[720px]:w-[42px] max-[720px]:min-h-12 max-[720px]:rounded-[14px_14px_14px_5px] max-[720px]:px-0 [&_svg]:text-black" : ""}${section === label && label !== "AI assistant" ? " bg-[#1769d233] font-bold text-white" : ""}`}
-            aria-label={label === "AI assistant" ? "AI assistant" : undefined}
-          >
-            <Icon size={label === "AI assistant" ? 22 : 18} strokeWidth={1.8} aria-hidden="true" />
-            <span className="max-[720px]:hidden">{label}</span>
-            {label === "AI assistant" && <ArrowRight className="max-[720px]:hidden" size={16} aria-hidden="true" />}
-            {label === "Approvals" && pendingCount > 0 && (
-              <span className="ml-auto min-w-5 rounded-full bg-[#df744c] px-1 text-center text-[10px] font-bold text-white">{pendingCount}</span>
-            )}
-          </button>
-        ))}
+      <nav className="grid w-full gap-1" aria-label="Main navigation">
+        {visibleNavItems.map(({ label, icon: Icon }) => {
+          const isActive = section === label;
+          const isAssistant = label === "AI assistant";
+          return (
+            <button key={label} type="button" aria-current={isActive ? "page" : undefined} aria-label={label} title={collapsed || label !== "AI assistant" ? label : undefined} onClick={() => onSelectSection(label)} className={`group/nav relative flex min-h-10 w-full items-center gap-3 rounded-xl px-2.5 text-left text-xs font-medium transition-all duration-200 focus-visible:z-10 focus-visible:ring-2 focus-visible:ring-violet-400/70 group-data-[collapsed=true]:justify-center group-data-[collapsed=true]:px-0 max-[720px]:mx-auto max-[720px]:size-11 max-[720px]:justify-center max-[720px]:p-0 ${isActive && !isAssistant ? "bg-violet-50 text-violet-700 shadow-[inset_0_0_0_1px_rgba(139,92,246,0.10)]" : "text-slate-500 hover:bg-white/80 hover:text-slate-900"} ${isAssistant ? isActive ? "mt-2 min-h-[52px] border border-violet-400/60 bg-[linear-gradient(115deg,#5548d9,#7438d2_58%,#2563eb)] text-white shadow-[0_10px_24px_rgba(91,76,217,0.28),inset_0_1px_0_rgba(255,255,255,0.25)] before:absolute before:inset-y-2 before:left-0 before:w-0.5 before:rounded-full before:bg-white" : "mt-2 min-h-[48px] border border-violet-200/90 bg-white/80 text-violet-700 shadow-[0_4px_14px_rgba(91,76,217,0.08)] hover:border-violet-300 hover:bg-violet-50 hover:text-violet-800" : ""}`}>
+              <span className={`grid size-8 shrink-0 place-items-center rounded-lg transition-all duration-200 ${isAssistant ? isActive ? "bg-white/15 text-white shadow-[inset_0_0_0_1px_rgba(255,255,255,0.22)]" : "bg-violet-100 text-violet-700 group-hover/nav:bg-violet-200" : isActive ? "bg-white/75 text-violet-600" : "text-slate-400 group-hover/nav:text-slate-600"}`}>
+                <Icon className="transition-transform duration-200 group-hover/nav:scale-110" size={isAssistant ? 18 : 17} strokeWidth={isActive ? 2.1 : 1.8} aria-hidden="true" />
+              </span>
+              <span className="truncate transition-opacity duration-200 group-data-[collapsed=true]:pointer-events-none group-data-[collapsed=true]:w-0 group-data-[collapsed=true]:opacity-0 max-[720px]:pointer-events-none max-[720px]:w-0 max-[720px]:opacity-0">{label}</span>
+              {isAssistant && <ArrowRight className="ml-auto transition-transform group-hover/nav:translate-x-0.5 group-data-[collapsed=true]:hidden max-[720px]:hidden" size={15} aria-hidden="true" />}
+              {label === "Approvals" && pendingCount > 0 && <span className="ml-auto min-w-5 rounded-full bg-rose-100 px-1.5 py-0.5 text-center text-[10px] font-bold text-rose-600 group-data-[collapsed=true]:absolute group-data-[collapsed=true]:right-1 group-data-[collapsed=true]:top-1 max-[720px]:absolute max-[720px]:right-0 max-[720px]:top-0">{pendingCount}</span>}
+            </button>
+          );
+        })}
       </nav>
 
-      <div className="mt-auto max-[720px]:hidden">
-        <div className="flex items-center gap-2.5 rounded-lg border border-[#ffffff20] bg-[#16a9951a] px-2.5 py-2.5">
-          <ShieldCheck size={17} />
-          <div className="flex flex-col gap-1">
-            <strong className="text-[10px] text-[#e8f8f5]">Private by design</strong>
-            <span className="text-[9px] text-[#a9c5c6]">Workspace data</span>
-          </div>
-        </div>
-        <div className="mt-3 flex items-center gap-2.5 border-t border-white/10 px-1.5 pt-3.5">
-          <div className="grid size-8 shrink-0 place-items-center rounded-full bg-[#1769d2] text-[10px] font-bold text-white">{user.initials}</div>
-          <div className="flex min-w-0 flex-col gap-[3px]">
-            <strong className="truncate text-[10px] font-bold text-[#f5f8fd]">{user.name}</strong>
-            <span className="truncate text-[9px] text-[#a7b8ce]">{user.role === "manager" ? "Manager · Bengaluru" : "New joiner · Bengaluru"}</span>
-          </div>
-        </div>
-      </div>
     </aside>
   );
 }
