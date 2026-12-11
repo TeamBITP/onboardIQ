@@ -1,11 +1,14 @@
 import { Prisma } from "@prisma/client";
 import { NextRequest, NextResponse } from "next/server";
-import type { Task } from "@/types";
+import type { RequestPage, Task } from "@/types";
 import { TRACKED_ONBOARDING_REQUESTS } from "@/features/onboarding/checklist";
 import { sendManagerRequestEmail } from "@/server/email";
 import { getSession } from "@/server/auth";
 import { prisma } from "@/server/db";
 import { createOnboardingTask } from "@/server/ai/tools/task-manager";
+
+const REQUESTS_PER_PAGE = 5;
+const newestFirst = [{ createdAt: "desc" }, { id: "desc" }] satisfies Prisma.OnboardingTaskOrderByWithRelationInput[];
 
 export async function GET(request: NextRequest) {
   const session = await getSession(request);
@@ -15,26 +18,68 @@ export async function GET(request: NextRequest) {
     const ownership = session.role === "manager"
       ? {}
       : { owner: { in: [session.username, "Onboarding support"] } };
-    const tasks = await prisma.onboardingTask.findMany({
-      where: ownership,
-      orderBy: { createdAt: "desc" },
-      take: 50,
-    });
-    const requestId = request.nextUrl.searchParams.get("requestId");
-    if (requestId && !tasks.some(({ id }) => id === requestId)) {
-      const linkedTask = await prisma.onboardingTask.findFirst({ where: { id: requestId, ...ownership } });
-      if (linkedTask) tasks.push(linkedTask);
-    }
-    // Keep the latest checklist-related requests linkable after older entries leave the main list.
-    for (const preset of Object.values(TRACKED_ONBOARDING_REQUESTS)) {
-      if (tasks.some(({ title, category }) => title === preset.title && category === preset.category)) continue;
-      const latest = await prisma.onboardingTask.findFirst({
-        where: { ...preset, ...ownership },
-        orderBy: { createdAt: "desc" },
+    const params = request.nextUrl.searchParams;
+    const requestId = params.get("requestId");
+    const requestedPage = params.get("page");
+    let tasks: Awaited<ReturnType<typeof prisma.onboardingTask.findMany>>;
+    let pagination: Omit<RequestPage, "tasks"> | undefined;
+
+    if (requestedPage !== null) {
+      const pending = params.get("filter") === "pending";
+      const pendingWhere = { ...ownership, status: "PENDING_APPROVAL" };
+      const where = pending ? pendingWhere : ownership;
+      const [totalCount, pendingCount, linked] = await Promise.all([
+        prisma.onboardingTask.count({ where: ownership }),
+        prisma.onboardingTask.count({ where: pendingWhere }),
+        requestId ? prisma.onboardingTask.findFirst({
+          where: { ...where, id: requestId },
+          select: { id: true, createdAt: true },
+        }) : null,
+      ]);
+      const pageCount = Math.max(1, Math.ceil((pending ? pendingCount : totalCount) / REQUESTS_PER_PAGE));
+      const parsedPage = Number(requestedPage);
+      let page = Number.isSafeInteger(parsedPage) ? Math.min(pageCount, Math.max(1, parsedPage)) : 1;
+      if (linked) {
+        const newer = await prisma.onboardingTask.count({
+          where: {
+            ...where,
+            OR: [
+              { createdAt: { gt: linked.createdAt } },
+              { createdAt: linked.createdAt, id: { gt: linked.id } },
+            ],
+          },
+        });
+        page = Math.min(pageCount, Math.floor(newer / REQUESTS_PER_PAGE) + 1);
+      }
+      tasks = await prisma.onboardingTask.findMany({
+        where,
+        orderBy: newestFirst,
+        skip: (page - 1) * REQUESTS_PER_PAGE,
+        take: REQUESTS_PER_PAGE,
       });
-      if (latest) tasks.push(latest);
+      pagination = { page, pageCount, totalCount, pendingCount };
+    } else {
+      tasks = await prisma.onboardingTask.findMany({
+        where: ownership,
+        orderBy: { createdAt: "desc" },
+        take: 50,
+      });
+      if (requestId && !tasks.some(({ id }) => id === requestId)) {
+        const linkedTask = await prisma.onboardingTask.findFirst({ where: { id: requestId, ...ownership } });
+        if (linkedTask) tasks.push(linkedTask);
+      }
+      // Keep the latest checklist-related requests linkable after older entries leave the main list.
+      for (const preset of Object.values(TRACKED_ONBOARDING_REQUESTS)) {
+        if (tasks.some(({ title, category }) => title === preset.title && category === preset.category)) continue;
+        const latest = await prisma.onboardingTask.findFirst({
+          where: { ...preset, ...ownership },
+          orderBy: { createdAt: "desc" },
+        });
+        if (latest) tasks.push(latest);
+      }
     }
-    if (!tasks.length) return NextResponse.json(tasks);
+
+    if (!tasks.length) return NextResponse.json(pagination ? { ...pagination, tasks } : tasks);
 
     const requesters = await prisma.$queryRaw<Array<NonNullable<Task["requester"]> & { taskId: string }>>`
       SELECT t."id" AS "taskId", u."name", p."department", p."jobTitle", p."location"
@@ -49,7 +94,7 @@ export async function GET(request: NextRequest) {
         AND (${session.role === "manager"} OR u."username" = ${session.username})
     `;
     const requesterByTask = new Map(requesters.map(({ taskId, ...requester }) => [taskId, requester]));
-    return NextResponse.json(tasks.map((task) => ({
+    const rows = tasks.map((task) => ({
       ...task,
       requester: requesterByTask.get(task.id) ?? {
         name: task.owner === "Onboarding support" ? task.owner : "Requester unavailable",
@@ -57,7 +102,8 @@ export async function GET(request: NextRequest) {
         jobTitle: null,
         location: null,
       },
-    })));
+    }));
+    return NextResponse.json(pagination ? { ...pagination, tasks: rows } : rows);
   } catch (error) {
     console.error("Failed to load onboarding tasks:", error);
     return NextResponse.json({ error: "Could not load tasks." }, { status: 500 });

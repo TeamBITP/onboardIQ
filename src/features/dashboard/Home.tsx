@@ -86,8 +86,16 @@ export function Home() {
   const requestFilter: RequestFilter =
     searchParams.get("filter") === "pending" ? "pending" : "all";
 
+  const requestPageUrl = section === "My requests" || section === "Approvals"
+    ? `/api/tasks?${new URLSearchParams({
+        page: searchParams.get("page") ?? "1",
+        filter: section === "Approvals" ? "pending" : requestFilter,
+        ...(selectedRequestId ? { requestId: selectedRequestId } : {}),
+      })}`
+    : undefined;
+
   const navigate = useCallback(
-    (nextSection: Section, nextFilter?: RequestFilter, requestId?: string) => {
+    (nextSection: Section, nextFilter?: RequestFilter, requestId?: string, page?: number) => {
       setChatFollowUp(undefined);
       const params = new URLSearchParams();
       if (nextSection !== "Overview") {
@@ -97,6 +105,7 @@ export function Home() {
         params.set("filter", nextFilter ?? "all");
       }
       if (requestId) params.set("request", requestId);
+      if (page && page > 1) params.set("page", String(page));
       const queryString = params.toString();
       router.push(queryString ? `/?${queryString}` : "/");
     },
@@ -117,21 +126,18 @@ export function Home() {
     knowledge,
     activity,
     loading,
-    pendingTasks,
+    pendingCount,
+    requestPage,
     openTasks,
     refresh,
     createRequest,
     updateTask,
   } = useDashboardData({
     user,
-    linkedRequestId: section === "My requests" ? selectedRequestId : undefined,
+    requestPageUrl,
     onUnauthorized: handleUnauthorized,
     onNotice: setNotice,
   });
-
-  useEffect(() => {
-    if (user && section === "Onboarding") void refresh();
-  }, [refresh, section, user]);
 
   const { messages, query, sending, awaitingDescription, progress: workflowProgress, setQuery, sendMessage } = useAssistantChat({
     username: user?.username,
@@ -202,7 +208,7 @@ export function Home() {
       <Sidebar
         user={user}
         section={section}
-        pendingCount={pendingTasks.length}
+        pendingCount={pendingCount}
         onSelectSection={(nextSection) => navigate(nextSection)}
         onLocationNotice={() =>
           setNotice("The workspace is set to the Kodathi office in Bengaluru.")
@@ -219,7 +225,6 @@ export function Home() {
           onOpenNotification={(message) => {
             const requestId = message.decisionRequestId ?? message.requestId ?? undefined;
             if (user.role === "manager" && message.requestId) {
-              void refresh(requestId);
               navigate("Approvals", undefined, requestId);
             } else {
               navigate(requestId ? "My requests" : "Chat", undefined, requestId);
@@ -283,7 +288,8 @@ export function Home() {
 
           {section === "My requests" && (
             <Requests
-              tasks={tasks}
+              page={requestPage}
+              onPageChange={(page) => navigate("My requests", requestFilter, undefined, page)}
               filter={requestFilter}
               loading={loading}
               canCreateRequest={user.role === "user"}
@@ -298,7 +304,8 @@ export function Home() {
 
           {section === "Approvals" && user.role === "manager" && (
             <Approvals
-              tasks={pendingTasks}
+              page={requestPage}
+              onPageChange={(page) => navigate("Approvals", undefined, undefined, page)}
               loading={loading}
               selectedRequestId={selectedRequestId}
               onUpdate={updateTask}
@@ -333,7 +340,6 @@ export function Home() {
               onSent={chat.reload}
               onOpenRequest={(requestId) => {
                 if (user.role === "manager") {
-                  void refresh(requestId);
                   navigate("Approvals", undefined, requestId);
                 } else {
                   navigate("My requests", "all", requestId);

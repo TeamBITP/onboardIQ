@@ -1,6 +1,6 @@
 import type { WorkflowProgress, WorkflowStreamEvent } from "@/types";
 import { DEMO_LOCATION } from "@/lib/constants";
-import type { Activity, KnowledgeItem, OrchestrationResult, Task } from "@/types";
+import type { Activity, KnowledgeItem, OrchestrationResult, RequestPage, Task } from "@/types";
 
 export class UnauthorizedError extends Error {
   constructor() {
@@ -28,11 +28,11 @@ export interface CreateRequestResponse {
 }
 
 /** Fetches tasks, knowledge items, and recent activity in parallel. */
-export async function fetchDashboardData(requestId?: string): Promise<DashboardData> {
+export async function fetchDashboardData(signal?: AbortSignal): Promise<DashboardData> {
   const [taskResponse, knowledgeResponse, activityResponse] = await Promise.all([
-    fetch(requestId ? `/api/tasks?requestId=${encodeURIComponent(requestId)}` : "/api/tasks"),
-    fetch("/api/knowledge"),
-    fetch("/api/activity"),
+    fetch("/api/tasks", { signal }),
+    fetch("/api/knowledge", { signal }),
+    fetch("/api/activity", { signal }),
   ]);
 
   if ([taskResponse, knowledgeResponse, activityResponse].some((response) => response.status === 401)) {
@@ -49,6 +49,13 @@ export async function fetchDashboardData(requestId?: string): Promise<DashboardD
   ])) as [Task[], KnowledgeItem[], Activity[]];
 
   return { tasks, knowledge, activity };
+}
+
+export async function fetchRequestPage(url: string, signal: AbortSignal): Promise<RequestPage> {
+  const response = await fetch(url, { signal, cache: "no-store" });
+  if (response.status === 401) throw new UnauthorizedError();
+  if (!response.ok) throw new Error("Could not load requests.");
+  return response.json() as Promise<RequestPage>;
 }
 
 /** Submits a new onboarding request to the local API. */

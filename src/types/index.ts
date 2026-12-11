@@ -109,6 +109,14 @@ export type OrchestrationResult = {
 
 export type RequestFilter = "all" | "pending";
 
+export type RequestPage = {
+  tasks: Task[];
+  page: number;
+  pageCount: number;
+  totalCount: number;
+  pendingCount: number;
+};
+
 export type WorkflowProgress =
   | { type: "routing" }
   | { type: "plan"; steps: AgentStep[] }
