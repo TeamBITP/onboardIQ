@@ -269,10 +269,8 @@ export function Home() {
               query={query}
               sending={sending}
               progress={workflowProgress}
-              canCreateRequest={user.role === "user"}
               onQueryChange={setQuery}
               onSend={(text) => void sendMessage(text)}
-              onRequest={() => setRequestForm("general")}
             />
           )}
 
