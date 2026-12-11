@@ -9,6 +9,17 @@ export const REQUIRED_STEPS = [
   { id: "report-to-manager", label: "Report to your manager" },
 ] as const;
 
+/** Visible Week 1 checklist items; some items contain multiple persisted steps. */
+export const WEEK_ONE_CHECKLIST = [
+  { id: "bank", stepIds: ["bank-account", "uan"] },
+  { id: "laptop", stepIds: ["laptop"] },
+  { id: "id-card", stepIds: ["id-card"] },
+  { id: "work-access", stepIds: ["work-access"] },
+  { id: "training", stepIds: ["training"] },
+  { id: "timesheet", stepIds: ["timesheet"] },
+  { id: "report-to-manager", stepIds: ["report-to-manager"] },
+] as const;
+
 export type StepId = (typeof REQUIRED_STEPS)[number]["id"];
 
 export const TRACKED_ONBOARDING_REQUESTS = {

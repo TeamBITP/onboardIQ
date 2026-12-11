@@ -2,7 +2,6 @@
 
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
-import { Footer } from "@/components/layout/Footer";
 import { Sidebar } from "@/components/layout/Sidebar";
 import { Topbar } from "@/components/layout/Topbar";
 import { NoticeBanner } from "@/components/ui/NoticeBanner";
@@ -338,7 +337,6 @@ export function Home() {
             />
           )}
 
-          <Footer />
         </div>
       </section>
 

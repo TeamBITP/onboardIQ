@@ -13,7 +13,7 @@ import { StatCard } from "@/components/ui/StatCard";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { REQUIRED_STEPS } from "@/features/onboarding/checklist";
+import { WEEK_ONE_CHECKLIST } from "@/features/onboarding/checklist";
 import type { OnboardingProgress } from "@/features/onboarding/useOnboardingProgress";
 import { requestDisplayText, shortDate } from "@/lib/utils";
 import type { Activity, Task } from "@/types";
@@ -52,7 +52,10 @@ export function Overview({
   onViewApprovals,
   onViewKnowledge,
 }: OverviewProps) {
-  const percentage = Math.round(100 * progress.completed / REQUIRED_STEPS.length);
+  const completedChecklistItems = progress.steps
+    ? WEEK_ONE_CHECKLIST.filter(({ stepIds }) => stepIds.every((id) => progress.steps?.includes(id))).length
+    : 0;
+  const percentage = Math.round(100 * completedChecklistItems / WEEK_ONE_CHECKLIST.length);
   const pendingCount = tasks.filter((task) => task.status === "PENDING_APPROVAL").length;
   const completedCount = tasks.filter((task) => task.status === "COMPLETED").length;
 
@@ -143,7 +146,7 @@ export function Overview({
             {progress.steps ? (
               <>
                 <div className="mt-5 flex items-baseline justify-between text-sm text-blue-700">
-                  <strong>{progress.completed} <span>/ {REQUIRED_STEPS.length} complete</span></strong>
+                  <strong>{completedChecklistItems} <span>/ {WEEK_ONE_CHECKLIST.length} complete</span></strong>
                   <span>{percentage}%</span>
                 </div>
                 <div className="my-3 h-2 overflow-hidden rounded-full bg-slate-100" aria-hidden="true">
