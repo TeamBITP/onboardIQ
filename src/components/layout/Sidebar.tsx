@@ -56,12 +56,12 @@ export function Sidebar({ user, section, pendingCount, onSelectSection, onLocati
             type="button"
             aria-current={section === label ? "page" : undefined}
             onClick={() => onSelectSection(label)}
-            className={`flex min-h-10 items-center gap-2.5 rounded-lg px-2.5 text-left text-xs text-[#b7c5d8] transition hover:bg-white/10 hover:text-white max-[720px]:mx-auto max-[720px]:h-[42px] max-[720px]:w-[42px] max-[720px]:justify-center max-[720px]:p-0${label === "Chat" ? " nav-chat" : ""}${section === label ? " bg-[#1769d233] font-bold text-white" : ""}`}
+            className={`flex min-h-10 items-center gap-2.5 rounded-lg px-2.5 text-left text-xs text-[#b7c5d8] transition hover:bg-white/10 hover:text-white max-[720px]:mx-auto max-[720px]:h-[42px] max-[720px]:w-[42px] max-[720px]:justify-center max-[720px]:p-0${label === "Chat" ? section === label ? " mt-2.5 min-h-[54px] border border-[#885318] bg-[#ffe6b3] px-[15px] text-[15px] font-[750] text-black shadow-[inset_0_0_0_2px_#885318] hover:bg-[#ffe9bc] hover:text-black focus-visible:outline-2 focus-visible:outline-white focus-visible:outline-offset-[3px] max-[720px]:w-[42px] max-[720px]:min-h-12 max-[720px]:rounded-[14px_14px_14px_5px] max-[720px]:px-0 [&_svg]:text-black" : " mt-2.5 min-h-[54px] border border-[#f7d58f] bg-[#f6bd66] px-[15px] text-[15px] font-[750] text-black shadow-[0_4px_12px_#080e1f38] hover:bg-[#ffe9bc] hover:text-black focus-visible:outline-2 focus-visible:outline-white focus-visible:outline-offset-[3px] max-[720px]:w-[42px] max-[720px]:min-h-12 max-[720px]:rounded-[14px_14px_14px_5px] max-[720px]:px-0 [&_svg]:text-black" : ""}${section === label && label !== "Chat" ? " bg-[#1769d233] font-bold text-white" : ""}`}
             aria-label={label === "Chat" ? "Chat" : undefined}
           >
             <Icon size={label === "Chat" ? 22 : 18} strokeWidth={1.8} aria-hidden="true" />
             <span className="max-[720px]:hidden">{label}</span>
-            {label === "Chat" && <ArrowRight className="nav-chat-arrow" size={16} aria-hidden="true" />}
+            {label === "Chat" && <ArrowRight className="max-[720px]:hidden" size={16} aria-hidden="true" />}
             {label === "Approvals" && pendingCount > 0 && (
               <span className="ml-auto min-w-5 rounded-full bg-[#df744c] px-1 text-center text-[10px] font-bold text-white">{pendingCount}</span>
             )}
