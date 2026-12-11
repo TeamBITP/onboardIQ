@@ -6,6 +6,8 @@ import { ArrowRight, BookOpen, Check, ChevronDown, Circle, CircleAlert, Clock3, 
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+// @ts-expect-error Orb.jsx does not currently provide a TypeScript declaration.
+import Orb from "@/components/Orb";
 import { cn } from "@/lib/utils";
 import { EXAMPLE_PROMPTS } from "@/lib/constants";
 import type { AgentExecution, ChatMessage, OrchestrationResult, WorkflowProgress } from "@/types";
@@ -90,6 +92,16 @@ function WorkflowActivity({ events, sending, awaitingDescription, messages }: {
 
   return (
     <aside className="flex min-h-0 min-w-0 flex-col overflow-hidden rounded-2xl border border-blue-200/90 bg-white shadow-sm lg:col-start-2 lg:row-start-1" aria-label="Workflow activity">
+      <div className="relative h-36 shrink-0 overflow-hidden bg-[#000000] sm:h-44" aria-hidden="true">
+        <Orb
+          backgroundColor="#000000"
+          size={0.72}
+          glow={1.25}
+          bleed={1.2}
+          className="absolute inset-0"
+        />
+        <div className="pointer-events-none absolute inset-0 bg-linear-to-b from-transparent via-transparent to-[#101b36]/70" />
+      </div>
       <div className="flex shrink-0 items-center gap-2.5 bg-linear-to-br from-indigo-50 to-cyan-50 px-3 py-2.5 lg:flex-wrap lg:gap-3 lg:border-b lg:border-blue-100 lg:px-4 lg:py-4">
         <span className="grid size-8 shrink-0 place-items-center rounded-xl bg-indigo-100 text-indigo-800 lg:size-10" aria-hidden="true"><GitBranch size={18} /></span>
         <div className="min-w-0 flex-1">
@@ -140,7 +152,7 @@ function AssistantMessage({ message }: { message: ChatMessage }) {
         {reply && (
           <div className={cn(
             "whitespace-pre-wrap rounded-2xl px-3.5 py-3 text-sm leading-6 sm:text-base sm:leading-7 [overflow-wrap:anywhere] sm:px-4",
-            own ? "rounded-tr-sm bg-primary text-white" : "rounded-tl-sm border border-blue-200/80 bg-white font-medium text-slate-900 shadow-sm",
+            own ? "rounded-tr-sm bg-[#214fc4] text-white" : "rounded-tl-sm border border-blue-200/80 bg-white font-medium text-slate-900 shadow-sm",
           )}>
             {own ? reply : reply.split(/\*\*([^*\n]+)\*\*/g).map((part, index) =>
               index % 2 ? <strong className="font-bold text-indigo-900" key={index}>{part}</strong> : part,
