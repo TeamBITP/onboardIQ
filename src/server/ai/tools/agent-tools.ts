@@ -259,7 +259,7 @@ export function createAgentTools(deps: AgentToolDependencies = {}): Record<ToolN
             description,
             category: args.category,
             workflowId: context.workflowId,
-            username: context.user.username,
+            userId: context.user.id,
           });
 
           return {
@@ -268,7 +268,7 @@ export function createAgentTools(deps: AgentToolDependencies = {}): Record<ToolN
             title: task.title,
             category: task.category,
             status: task.status,
-            createdBy: context.user.username,
+            createdBy: context.user.id,
           };
         };
 

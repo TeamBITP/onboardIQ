@@ -17,7 +17,7 @@ export async function GET(request: NextRequest) {
   try {
     const ownership = session.role === "manager"
       ? {}
-      : { owner: { in: [session.username, "Onboarding support"] } };
+      : { owner: { in: [session.id, "Onboarding support"] } };
     const params = request.nextUrl.searchParams;
     const requestId = params.get("requestId");
     const requestedPage = params.get("page");
@@ -85,13 +85,13 @@ export async function GET(request: NextRequest) {
       SELECT t."id" AS "taskId", u."name", p."department", p."jobTitle", p."location"
       FROM "OnboardingTask" t
       LEFT JOIN "TeamMessage" m ON m."requestId" = t."id" AND t."owner" = 'Onboarding support'
-      JOIN "User" u ON u."username" = CASE
-        WHEN t."owner" = 'Onboarding support' THEN m."senderUsername"
+      JOIN "User" u ON u."id" = CASE
+        WHEN t."owner" = 'Onboarding support' THEN m."senderUserId"
         ELSE t."owner"
       END
-      LEFT JOIN "EmployeeProfile" p ON p."username" = u."username"
+      LEFT JOIN "EmployeeProfile" p ON p."userId" = u."id"
       WHERE t."id" IN (${Prisma.join(tasks.map(({ id }) => id))})
-        AND (${session.role === "manager"} OR u."username" = ${session.username})
+        AND (${session.role === "manager"} OR u."id" = ${session.id})
     `;
     const requesterByTask = new Map(requesters.map(({ taskId, ...requester }) => [taskId, requester]));
     const rows = tasks.map((task) => ({
@@ -150,7 +150,7 @@ export async function POST(request: NextRequest) {
       description,
       category,
       location: location || "Bengaluru",
-      username: session.username,
+      userId: session.id,
     });
     const emailNotification = await sendManagerRequestEmail(task);
     return NextResponse.json({ task, emailNotification }, { status: 201 });

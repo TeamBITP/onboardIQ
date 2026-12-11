@@ -10,15 +10,15 @@ export async function GET(request: NextRequest) {
   const [peers, messages, notifications] = await Promise.all([
     prisma.user.findMany({
       where: { isActive: true, role: session.role === "manager" ? "user" : "manager" },
-      orderBy: [{ createdAt: "asc" }, { username: "asc" }],
-      select: { username: true, name: true },
+      orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+      select: { id: true, name: true },
       take: session.role === "user" ? 1 : undefined,
     }),
     prisma.teamMessage.findMany({
       where: {
         OR: [
-          { senderUsername: session.username, recipientUsername: { not: null } },
-          { recipientUsername: session.username },
+          { senderUserId: session.id, recipientUserId: { not: null } },
+          { recipientUserId: session.id },
         ],
       },
       orderBy: [{ createdAt: "desc" }, { id: "desc" }],
@@ -26,7 +26,7 @@ export async function GET(request: NextRequest) {
     }),
     prisma.teamMessage.findMany({
       where: {
-        recipientUsername: session.username,
+        recipientUserId: session.id,
         readAt: null,
         ...(session.role === "manager"
           ? { OR: [{ requestId: { not: null } }, { decisionRequestId: { not: null } }] }
@@ -52,22 +52,22 @@ export async function POST(request: NextRequest) {
   const peer = await prisma.user.findFirst({
     where: {
       isActive: true,
-      ...(session.role === "manager" ? { role: "user", username: recipient } : { role: "manager" }),
+      ...(session.role === "manager" ? { role: "user", id: recipient } : { role: "manager" }),
     },
-    orderBy: [{ createdAt: "asc" }, { username: "asc" }],
-    select: { username: true },
+    orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+    select: { id: true },
   });
-  if (peer?.username !== recipient) {
+  if (peer?.id !== recipient) {
     return NextResponse.json({ error: "This recipient is unavailable." }, { status: 404 });
   }
 
   const message = await prisma.teamMessage.create({
     data: {
       id: randomUUID(),
-      senderUsername: session.username,
+      senderUserId: session.id,
       senderName: session.name,
       senderRole: session.role,
-      recipientUsername: recipient,
+      recipientUserId: recipient,
       text,
     },
   });
@@ -87,7 +87,7 @@ export async function PATCH(request: NextRequest) {
   await prisma.teamMessage.updateMany({
     where: {
       id: { in: ids },
-      recipientUsername: session.username,
+      recipientUserId: session.id,
       readAt: null,
       ...(session.role === "manager"
         ? { OR: [{ requestId: { not: null } }, { decisionRequestId: { not: null } }] }

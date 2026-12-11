@@ -43,7 +43,7 @@ const employees = [
   steps: StepId[]; request: { title: string; category: string; status: string; description: string };
 }>;
 
-export async function seedTrackingEmployees(prisma: PrismaClient, manager?: { username: string; name: string } | null) {
+export async function seedTrackingEmployees(prisma: PrismaClient, manager?: { id: string; name: string } | null) {
   const now = Date.now();
   const location = "Bengaluru · Kodathi (demo)";
 
@@ -51,24 +51,24 @@ export async function seedTrackingEmployees(prisma: PrismaClient, manager?: { us
     const joinedOn = new Date(now - demo.daysSinceJoining * 86_400_000);
     const requestId = `${demo.username}-tracking-request`;
     await prisma.$transaction(async (tx) => {
-      await tx.user.upsert({
-        where: { username: demo.username },
+      const employee = await tx.user.upsert({
+        where: { email: `${demo.username}@onboardiq.example` },
         update: {},
         create: {
-          username: demo.username,
+          email: `${demo.username}@onboardiq.example`,
           name: demo.name,
           role: "user",
           passwordHash: "disabled",
         },
       });
       await tx.$executeRaw`
-        INSERT INTO "EmployeeProfile" ("username", "joinedOn", "jobTitle", "department", "location")
-        VALUES (${demo.username}, ${joinedOn.toISOString().slice(0, 10)}::date, ${demo.jobTitle}, ${demo.department}, ${location})
-        ON CONFLICT ("username") DO NOTHING
+        INSERT INTO "EmployeeProfile" ("userId", "joinedOn", "jobTitle", "department", "location")
+        VALUES (${employee.id}, ${joinedOn.toISOString().slice(0, 10)}::date, ${demo.jobTitle}, ${demo.department}, ${location})
+        ON CONFLICT ("userId") DO NOTHING
       `;
       if (demo.steps.length) {
         await tx.onboardingCompletion.createMany({
-          data: demo.steps.map((step) => ({ username: demo.username, step })),
+          data: demo.steps.map((step) => ({ userId: employee.id, step })),
           skipDuplicates: true,
         });
       }
@@ -78,7 +78,7 @@ export async function seedTrackingEmployees(prisma: PrismaClient, manager?: { us
         create: {
           ...demo.request,
           id: requestId,
-          owner: demo.username,
+          owner: employee.id,
           location,
           createdAt: joinedOn,
           activities: { create: { action: "Demo request submitted", details: "Sample request for the employee tracking workspace." } },
@@ -91,10 +91,10 @@ export async function seedTrackingEmployees(prisma: PrismaClient, manager?: { us
           create: {
             id: `${requestId}-dm`,
             requestId,
-            senderUsername: demo.username,
+            senderUserId: null,
             senderName: "OnboardIQ agent",
             senderRole: "agent",
-            recipientUsername: manager.username,
+            recipientUserId: manager.id,
             text: `Hi ${manager.name}, please review my request: ${task.title}.`,
             readAt: task.status === "PENDING_APPROVAL" ? null : task.updatedAt,
             createdAt: task.createdAt,

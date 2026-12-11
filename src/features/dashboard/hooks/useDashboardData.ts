@@ -31,14 +31,14 @@ export function useDashboardData({
   const [knowledge, setKnowledge] = useState<KnowledgeItem[]>([]);
   const [activity, setActivity] = useState<Activity[]>([]);
   const [loading, setLoading] = useState(true);
-  const [pageResult, setPageResult] = useState<{ url: string; username: string; data?: RequestPage }>();
+  const [pageResult, setPageResult] = useState<{ url: string; userId: string; data?: RequestPage }>();
   const activeLoad = useRef<AbortController>(null);
-  const activeView = useRef<{ username: string; refresh: () => Promise<void> }>(null);
+  const activeView = useRef<{ userId: string; refresh: () => Promise<void> }>(null);
 
-  const username = user?.username;
+  const userId = user?.id;
 
   const refresh = useCallback(async () => {
-    if (!username) return;
+    if (!userId) return;
     activeLoad.current?.abort();
     const controller = new AbortController();
     activeLoad.current = controller;
@@ -48,7 +48,7 @@ export function useDashboardData({
       if (requestPageUrl) {
         const data = await fetchRequestPage(requestPageUrl, signal);
         if (signal.aborted) return;
-        setPageResult({ url: requestPageUrl, username, data });
+        setPageResult({ url: requestPageUrl, userId, data });
       } else {
         const data = await fetchDashboardData(signal);
         if (signal.aborted) return;
@@ -59,7 +59,7 @@ export function useDashboardData({
       onNotice("");
     } catch (error) {
       if (signal.aborted) return;
-      if (requestPageUrl) setPageResult({ url: requestPageUrl, username });
+      if (requestPageUrl) setPageResult({ url: requestPageUrl, userId });
       if (error instanceof UnauthorizedError) {
         onUnauthorized(error.message);
         return;
@@ -68,23 +68,23 @@ export function useDashboardData({
     } finally {
       if (!signal.aborted) setLoading(false);
     }
-  }, [onNotice, onUnauthorized, requestPageUrl, username]);
+  }, [onNotice, onUnauthorized, requestPageUrl, userId]);
 
   useEffect(() => {
-    if (!username) return;
-    activeView.current = { username, refresh };
+    if (!userId) return;
+    activeView.current = { userId, refresh };
     void refresh();
     return () => {
       activeView.current = null;
       activeLoad.current?.abort();
     };
-  }, [refresh, username]);
+  }, [refresh, userId]);
 
   const createRequest = useCallback(
     async (payload: CreateRequestPayload) => {
       const data = await submitTaskRequest(payload);
       const view = activeView.current;
-      if (!view || view.username !== username) return;
+      if (!view || view.userId !== userId) return;
       await view.refresh();
       if (activeView.current !== view) return;
       onNotice(
@@ -94,22 +94,22 @@ export function useDashboardData({
               "Request saved locally, but the manager email was not sent."),
       );
     },
-    [onNotice, username],
+    [onNotice, userId],
   );
 
   const updateTask = useCallback(
     async (task: Task, status: string) => {
       await updateTaskStatus(task.id, status);
       const view = activeView.current;
-      if (!view || view.username !== username) return;
+      if (!view || view.userId !== userId) return;
       await view.refresh();
       if (activeView.current !== view) return;
       onNotice(status === "APPROVED" ? "Request approved." : status === "REJECTED" ? "Request declined." : "Request marked complete.");
     },
-    [onNotice, username],
+    [onNotice, userId],
   );
 
-  const pendingCount = pageResult?.username === username && requestPageUrl
+  const pendingCount = pageResult?.userId === userId && requestPageUrl
     ? pageResult?.data?.pendingCount
     : undefined;
   const openTasks = useMemo(
@@ -117,7 +117,7 @@ export function useDashboardData({
     [tasks],
   );
 
-  const matchesPage = pageResult?.url === requestPageUrl && pageResult?.username === username;
+  const matchesPage = pageResult?.url === requestPageUrl && pageResult?.userId === userId;
   const requestPage = matchesPage ? pageResult?.data : undefined;
 
   return {

@@ -8,12 +8,12 @@ export async function GET(request: NextRequest) {
   const user = await getSession(request);
   if (!user) return NextResponse.json({ error: "Sign in to view onboarding progress." }, { status: 401 });
 
-  return NextResponse.json(await completedSteps(user.username));
+  return NextResponse.json(await completedSteps(user.id));
 }
 
-async function completedSteps(username: string) {
+async function completedSteps(userId: string) {
   const rows = await prisma.$queryRaw<{ step: string }[]>`
-    SELECT "step" FROM "OnboardingCompletion" WHERE "username" = ${username}
+    SELECT "step" FROM "OnboardingCompletion" WHERE "userId" = ${userId}
   `;
   return rows.map(({ step }) => step);
 }
@@ -30,22 +30,22 @@ export async function PATCH(request: NextRequest) {
   }
 
   if (input.complete) {
-    const values = steps.map((step) => Prisma.sql`(${user.username}, ${step})`);
+    const values = steps.map((step) => Prisma.sql`(${user.id}, ${step})`);
     await prisma.$executeRaw`
-      INSERT INTO "OnboardingCompletion" ("username", "step")
+      INSERT INTO "OnboardingCompletion" ("userId", "step")
       VALUES ${Prisma.join(values)}
-      ON CONFLICT ("username", "step") DO NOTHING
+      ON CONFLICT ("userId", "step") DO NOTHING
     `;
   } else {
     await prisma.$executeRaw`
       DELETE FROM "OnboardingCompletion"
-      WHERE "username" = ${user.username} AND "step" IN (${Prisma.join(steps)})
+      WHERE "userId" = ${user.id} AND "step" IN (${Prisma.join(steps)})
     `;
   }
 
   return NextResponse.json({
     ...(Array.isArray(input.steps) ? { steps } : { step: steps[0] }),
     complete: input.complete,
-    completedSteps: await completedSteps(user.username),
+    completedSteps: await completedSteps(user.id),
   });
 }

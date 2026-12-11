@@ -181,7 +181,7 @@ export async function runTaskAgent(
       description,
       category,
       workflowId: context.workflowId,
-      username: context.user.username,
+      userId: context.user.id,
     });
     return {
       taskId: task.id,
@@ -189,7 +189,7 @@ export async function runTaskAgent(
       title: task.title,
       category: task.category,
       status: task.status,
-      createdBy: context.user.username,
+      createdBy: context.user.id,
     };
   };
 

@@ -122,10 +122,10 @@ async function main() {
   ];
 
   const [employee, manager] = await Promise.all([
-    prisma.user.findFirst({ where: { username: "utkarsh", role: "user", isActive: true } }),
+    prisma.user.findFirst({ where: { role: "user", isActive: true }, orderBy: { createdAt: "asc" } }),
     prisma.user.findFirst({
       where: { role: "manager", isActive: true },
-      orderBy: [{ createdAt: "asc" }, { username: "asc" }],
+      orderBy: [{ createdAt: "asc" }, { id: "asc" }],
     }),
   ]);
 
@@ -170,10 +170,10 @@ async function main() {
         update: {},
         create: {
           id: `${task.id}-dm`,
-          senderUsername: employee.username,
+          senderUserId: null,
           senderName: "OnboardIQ agent",
           senderRole: "agent",
-          recipientUsername: manager.username,
+          recipientUserId: manager.id,
           requestId: saved.id,
           readAt: saved.status === "PENDING_APPROVAL" ? null : saved.updatedAt,
           text: `Hi ${manager.name}, please review my request for ${task.title}.`,
@@ -188,28 +188,28 @@ async function main() {
         data: [
           {
             id: "demo-chat-welcome",
-            senderUsername: manager.username,
+            senderUserId: manager.id,
             senderName: manager.name,
             senderRole: "manager",
-            recipientUsername: employee.username,
+            recipientUserId: employee.id,
             text: "Welcome aboard! (Demo) Send me a message here if you need help with your first-week checklist.",
             createdAt: hoursAgo(30),
           },
           {
             id: "demo-chat-employee-reply",
-            senderUsername: employee.username,
+            senderUserId: employee.id,
             senderName: employee.name,
             senderRole: "user",
-            recipientUsername: manager.username,
+            recipientUserId: manager.id,
             text: "Thanks! (Demo) I’ll send over my cab registration and project access requests for review.",
             createdAt: hoursAgo(29),
           },
           {
             id: "demo-chat-manager-reply",
-            senderUsername: manager.username,
+            senderUserId: manager.id,
             senderName: manager.name,
             senderRole: "manager",
-            recipientUsername: employee.username,
+            recipientUserId: employee.id,
             text: "Thanks for the heads-up. (Demo) I’ll review both requests in Approvals.",
             createdAt: hoursAgo(1),
           },
@@ -220,15 +220,15 @@ async function main() {
     if (manager) {
       for (const demo of demoConversations) {
         const contact = await tx.user.upsert({
-          where: { username: demo.username },
+          where: { email: `${demo.username}@onboardiq.example` },
           update: {},
           create: {
-            username: demo.username,
+            email: `${demo.username}@onboardiq.example`,
             name: demo.name,
             role: "user",
             passwordHash: "disabled",
           },
-          select: { username: true, name: true },
+          select: { id: true, name: true },
         });
 
         await tx.teamMessage.createMany({
@@ -238,10 +238,10 @@ async function main() {
             const sender = fromManager ? manager : contact;
             return {
               id: `demo-chat-${demo.username}-${index}`,
-              senderUsername: sender.username,
+              senderUserId: sender.id,
               senderName: sender.name,
               senderRole: fromManager ? "manager" : "user",
-              recipientUsername: fromManager ? contact.username : manager.username,
+              recipientUserId: fromManager ? contact.id : manager.id,
               text: message,
               createdAt: hoursAgo(demo.hoursAgo - index / 6),
             };

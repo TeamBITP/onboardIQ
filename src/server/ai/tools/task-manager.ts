@@ -7,7 +7,7 @@ export interface CreateOnboardingTaskInput {
   category: "Facilities" | "IT & Access" | "Learning" | "Other";
   location?: string;
   workflowId?: string;
-  username: string;
+  userId: string;
 }
 
 /**
@@ -25,7 +25,7 @@ export async function createOnboardingTask(input: CreateOnboardingTaskInput) {
         title: cleanTitle,
         description: cleanDescription,
         category: input.category,
-        owner: input.username,
+        owner: input.userId,
         location,
         status: "PENDING_APPROVAL",
         activities: {
@@ -34,7 +34,7 @@ export async function createOnboardingTask(input: CreateOnboardingTaskInput) {
               ? "Orchestrated request created"
               : "Request submitted",
             details: input.workflowId
-              ? `Workflow ${input.workflowId} created by ${input.username}. Awaiting human approval; no external system was contacted.`
+              ? `Workflow ${input.workflowId} created by ${input.userId}. Awaiting human approval; no external system was contacted.`
               : "Awaiting review by an authorized human. No external system was contacted.",
           },
         },
@@ -42,16 +42,16 @@ export async function createOnboardingTask(input: CreateOnboardingTaskInput) {
     });
     const manager = await tx.user.findFirst({
       where: { role: "manager", isActive: true },
-      orderBy: [{ createdAt: "asc" }, { username: "asc" }],
+      orderBy: [{ createdAt: "asc" }, { id: "asc" }],
     });
     if (manager) {
       await tx.teamMessage.create({
         data: {
           id: randomUUID(),
-          senderUsername: input.username,
+          senderUserId: null,
           senderName: "OnboardIQ agent",
           senderRole: "agent",
-          recipientUsername: manager.username,
+          recipientUserId: manager.id,
           requestId: task.id,
           text: `Hi ${manager.name}, please review and approve my request for ${task.title}.`,
         },

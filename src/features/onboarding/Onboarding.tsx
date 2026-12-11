@@ -99,7 +99,7 @@ function TileGroup({ tiles, label }: { tiles: Tile[]; label: string }) {
 }
 
 interface OnboardingProps {
-  username: string;
+  userId: string;
   progress: OnboardingProgress;
   tasks: Task[];
   requestsLoading: boolean;
@@ -109,10 +109,10 @@ interface OnboardingProps {
 }
 
 export function Onboarding({
-  username, progress, tasks, requestsLoading, canCreateRequest, onRequest, onViewRequest,
+  userId, progress, tasks, requestsLoading, canCreateRequest, onRequest, onViewRequest,
 }: OnboardingProps) {
-  const buddy = details.buddyByUser?.[username];
-  const training = details.trainingByUser?.[username];
+  const buddy = details.buddyByUser?.[userId] ?? Object.values(details.buddyByUser ?? {})[0];
+  const training = details.trainingByUser?.[userId] ?? Object.values(details.trainingByUser ?? {})[0];
   const buddyFallback = buddy?.name
     ? "Ask your reporting manager or HR for your buddy’s contact details."
     : "No onboarding buddy assigned. Ask your reporting manager or HR for help.";

@@ -9,7 +9,6 @@ const scrypt = promisify(scryptCallback);
 
 export type SessionUser = {
   id: string;
-  username: string;
   email: string;
   name: string;
   initials: string;
@@ -35,12 +34,11 @@ async function verifyPassword(password: string, storedHash: string) {
   return fixedTimeEqual(derivedKey.toString("hex"), expectedHex);
 }
 
-function toSessionUser(user: { id: string; username: string; email: string | null; name: string; role: string }): SessionUser | null {
+function toSessionUser(user: { id: string; email: string | null; name: string; role: string }): SessionUser | null {
   if (user.role !== "user" && user.role !== "manager") return null;
   if (!user.email) return null;
   return {
     id: user.id,
-    username: user.username,
     email: user.email,
     name: user.name,
     initials: user.name.split(/\s+/).map((part) => part[0]).join("").slice(0, 2).toUpperCase(),
@@ -56,15 +54,8 @@ export async function authenticate(email: string, password: string) {
 
 export async function createUser(input: { email: string; name: string; password: string; role: "user" }) {
   const email = input.email.trim().toLowerCase();
-  const baseUsername = email.split("@")[0].replace(/[^a-z0-9_]+/g, "").slice(0, 40) || "user";
-  let username = baseUsername;
-  let suffix = 1;
-  while (await prisma.user.findUnique({ where: { username } })) {
-    username = `${baseUsername}${suffix}`;
-    suffix += 1;
-  }
   const user = await prisma.user.create({
-    data: { username, email, name: input.name.trim(), role: input.role, passwordHash: await hashPassword(input.password) },
+    data: { email, name: input.name.trim(), role: input.role, passwordHash: await hashPassword(input.password) },
   });
   return toSessionUser(user);
 }

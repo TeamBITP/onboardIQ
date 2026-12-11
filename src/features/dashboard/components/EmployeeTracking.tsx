@@ -57,19 +57,19 @@ export function EmployeeTracking({ onMessage, onDecision }: {
   const visible = employees?.filter(({ name, profile }) =>
     [name, profile?.jobTitle, profile?.department].some((value) => value?.toLocaleLowerCase().includes(term)),
   ) ?? [];
-  const employee = visible.find(({ username }) => username === selected) ?? visible[0];
+  const employee = visible.find(({ id }) => id === selected) ?? visible[0];
   const steps = new Set(employee?.completedSteps);
   const completeCount = REQUIRED_STEPS.filter(({ id }) => steps.has(id)).length;
   const pendingCount = employee?.requests.filter(({ status }) => status === "PENDING_APPROVAL").length ?? 0;
 
   async function decide(task: Task, status: "APPROVED" | "REJECTED") {
     if (!employee || busyId) return;
-    const username = employee.username;
+    const userId = employee.id;
     setBusyId(task.id);
     setDecisionError("");
     try {
       await updateTaskStatus(task.id, status);
-      setEmployees((current) => current?.map((item) => item.username === username ? {
+      setEmployees((current) => current?.map((item) => item.id === userId ? {
         ...item,
         requests: item.requests.map((request) => request.id === task.id ? { ...request, status } : request),
       } : item));
@@ -104,9 +104,9 @@ export function EmployeeTracking({ onMessage, onDecision }: {
           </label>
           <ul className="mt-3 max-h-[55vh] space-y-1 overflow-y-auto p-0">
             {visible.map((item) => (
-              <li key={item.username}>
-                <button className="grid w-full gap-1 rounded-lg border border-transparent p-2.5 text-left hover:border-blue-100 hover:bg-blue-50 aria-current:border-blue-100 aria-current:bg-blue-50" type="button" aria-current={employee?.username === item.username ? "true" : undefined} onClick={() => {
-                  setSelected(item.username);
+              <li key={item.id}>
+                <button className="grid w-full gap-1 rounded-lg border border-transparent p-2.5 text-left hover:border-blue-100 hover:bg-blue-50 aria-current:border-blue-100 aria-current:bg-blue-50" type="button" aria-current={employee?.id === item.id ? "true" : undefined} onClick={() => {
+                  setSelected(item.id);
                   setDecisionError("");
                 }}>
                   <strong className="text-sm text-[#14243D]">{requestDisplayText(item.name)}</strong><span className="text-xs text-slate-500">{item.profile?.jobTitle ?? "Employee"}</span>

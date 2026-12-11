@@ -50,17 +50,17 @@ export type AssistantMessagesResponse = {
 
 export type TeamMessage = {
   id: string;
-  senderUsername: string;
+  senderUserId: string | null;
   senderName: string;
   senderRole: "user" | "manager" | "agent";
-  recipientUsername: string | null;
+  recipientUserId: string | null;
   requestId: string | null;
   decisionRequestId?: string | null;
   text: string;
   createdAt: string;
 };
 
-export type ChatPeer = { username: string; name: string };
+export type ChatPeer = { id: string; name: string };
 
 export type TrackedEmployee = ChatPeer & {
   profile: { joinedOn: string; jobTitle: string; department: string; location: string } | null;
@@ -69,7 +69,7 @@ export type TrackedEmployee = ChatPeer & {
 };
 
 export type SessionUser = {
-  username: string;
+  id: string;
   name: string;
   initials: string;
   role: "user" | "manager";

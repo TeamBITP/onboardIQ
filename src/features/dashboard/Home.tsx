@@ -68,8 +68,8 @@ export function Home() {
   const [notice, setNotice] = useState("");
   const [requestForm, setRequestForm] = useState<"general" | OnboardingRequest | null>(null);
   const selectedRequestId = searchParams.get("request") ?? undefined;
-  const [chatFollowUp, setChatFollowUp] = useState<{ username: string; draft: string }>();
-  const progress = useOnboardingProgress(user?.role === "user" ? user.username : undefined);
+  const [chatFollowUp, setChatFollowUp] = useState<{ userId: string; draft: string }>();
+  const progress = useOnboardingProgress(user?.role === "user" ? user.id : undefined);
 
   const sectionParam = searchParams.get("section") ?? "overview";
   const rawSection = PARAM_TO_SECTION[sectionParam] ?? "Overview";
@@ -81,7 +81,7 @@ export function Home() {
   useEffect(() => {
     if (managerOnboarding || employeeTracking) router.replace("/");
   }, [managerOnboarding, employeeTracking, router]);
-  const chat = useChatInbox(user?.username, Boolean(user));
+  const chat = useChatInbox(user?.id, Boolean(user));
   const isAssistant = section === "AI assistant";
   const requestFilter: RequestFilter =
     searchParams.get("filter") === "pending" ? "pending" : "all";
@@ -140,7 +140,7 @@ export function Home() {
   });
 
   const { messages, query, sending, awaitingDescription, progress: workflowProgress, loadingInitial, loadingOlder, hasMore, loadOlderMessages, setQuery, sendMessage } = useAssistantChat({
-    username: user?.username,
+    userId: user?.id,
     onTaskCreated: refresh,
   });
 
@@ -217,7 +217,7 @@ export function Home() {
 
       <section className={`workspace-canvas ml-64 flex min-w-0 flex-1 flex-col max-[1000px]:ml-[215px] max-[720px]:ml-[58px] ${isAssistant ? "h-dvh overflow-hidden" : ""}`}>
         <Topbar
-          key={user.username}
+          key={user.id}
           user={user}
           section={section}
           notifications={chat.inbox?.notifications ?? []}
@@ -261,7 +261,7 @@ export function Home() {
 
           {section === "Onboarding" && (
             <Onboarding
-              username={user.username}
+              userId={user.id}
               progress={progress}
               tasks={tasks}
               requestsLoading={loading}
@@ -320,7 +320,7 @@ export function Home() {
           {section === "Employee tracking" && user.role === "manager" && (
             <EmployeeTracking
               onMessage={(employee, draft) => {
-                setChatFollowUp({ username: employee.username, draft });
+                setChatFollowUp({ userId: employee.id, draft });
                 router.push("/?section=chat");
               }}
               onDecision={() => { void refresh(); }}
@@ -328,14 +328,14 @@ export function Home() {
           )}
 
           {section === "Notice board" && (
-            <Knowledge key={user.username} canManage={user.role === "manager"} />
+            <Knowledge key={user.id} canManage={user.role === "manager"} />
           )}
 
           {section === "Chat" && (
             <TeamChat
-              key={`${user.username}:${chatFollowUp?.username ?? ""}`}
+              key={`${user.id}:${chatFollowUp?.userId ?? ""}`}
               currentUser={user}
-              initialRecipient={chatFollowUp?.username}
+              initialRecipient={chatFollowUp?.userId}
               initialDraft={chatFollowUp?.draft}
               peers={chat.inbox?.peers ?? []}
               messages={chat.inbox?.messages ?? []}

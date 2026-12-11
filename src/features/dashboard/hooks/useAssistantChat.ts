@@ -6,7 +6,7 @@ import { INITIAL_ASSISTANT_MESSAGE } from "@/lib/constants";
 import type { ChatMessage, WorkflowProgress } from "@/types";
 
 export interface UseAssistantChatOptions {
-  username?: string;
+  userId?: string;
   onTaskCreated?: () => Promise<void> | void;
 }
 
@@ -23,7 +23,7 @@ function mergeMessages(current: ChatMessage[], incoming: ChatMessage[]) {
   });
 }
 
-export function useAssistantChat({ username, onTaskCreated }: UseAssistantChatOptions = {}) {
+export function useAssistantChat({ userId, onTaskCreated }: UseAssistantChatOptions = {}) {
   const [messages, setMessages] = useState<ChatMessage[]>([INITIAL_ASSISTANT_MESSAGE]);
   const [query, setQuery] = useState("");
   const [progress, setProgress] = useState<WorkflowProgress[]>([]);
@@ -50,7 +50,7 @@ export function useAssistantChat({ username, onTaskCreated }: UseAssistantChatOp
     setHasMore(false);
     setNextCursor(undefined);
     setPendingPrompt(undefined);
-    if (!username) {
+    if (!userId) {
       setLoadingInitial(false);
       return;
     }
@@ -70,10 +70,10 @@ export function useAssistantChat({ username, onTaskCreated }: UseAssistantChatOp
         if (activeConversation.current === conversation) setLoadingInitial(false);
       });
     return () => controller.abort();
-  }, [username]);
+  }, [userId]);
 
   const loadOlderMessages = useCallback(async () => {
-    if (!username || !nextCursor || !hasMore || olderInFlight.current) return;
+    if (!userId || !nextCursor || !hasMore || olderInFlight.current) return;
     olderInFlight.current = true;
     setLoadingOlder(true);
     const conversation = activeConversation.current;
@@ -88,7 +88,7 @@ export function useAssistantChat({ username, onTaskCreated }: UseAssistantChatOp
       olderInFlight.current = false;
       if (activeConversation.current === conversation) setLoadingOlder(false);
     }
-  }, [hasMore, nextCursor, username]);
+  }, [hasMore, nextCursor, userId]);
 
   const sendMessage = useCallback(async (text = query) => {
     const clean = text.trim();

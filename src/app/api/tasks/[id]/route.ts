@@ -40,7 +40,7 @@ export async function PATCH(
     if (!task) return NextResponse.json({ error: "Request not found." }, { status: 404 });
     if (
       session.role === "user" &&
-      task.owner !== session.username &&
+      task.owner !== session.id &&
       task.owner !== "Onboarding support"
     ) {
       return NextResponse.json({ error: "You can only update your own requests." }, { status: 403 });
@@ -68,21 +68,21 @@ export async function PATCH(
 
       if (status === "APPROVED" || status === "REJECTED") {
         // Older requests used a shared owner and recorded the requester in the submission message.
-        const recipientUsername = task.owner === "Onboarding support"
+        const recipientUserId = task.owner === "Onboarding support"
           ? (await tx.teamMessage.findUnique({
               where: { requestId: id },
-              select: { senderUsername: true },
-            }))?.senderUsername
+              select: { senderUserId: true },
+            }))?.senderUserId
           : task.owner;
 
-        if (recipientUsername) {
+        if (recipientUserId) {
           await tx.teamMessage.create({
             data: {
               id: randomUUID(),
-              senderUsername: session.username,
+              senderUserId: session.id,
               senderName: session.name,
               senderRole: session.role,
-              recipientUsername,
+              recipientUserId,
               decisionRequestId: id,
               text: `Your request for ${task.title} has been ${status === "APPROVED" ? "approved" : "declined"}.`,
             },

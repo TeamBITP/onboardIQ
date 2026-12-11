@@ -43,24 +43,23 @@ model Activity {
 
 model TeamMessage {
   id             String   @id
-  senderUsername String
+  senderUserId   String?
   senderName     String
   senderRole     String
   text           String
   createdAt      DateTime @default(now())
-  recipientUsername String?
+  recipientUserId String?
   requestId      String?  @unique
   decisionRequestId String?
   readAt         DateTime?
 
   @@index([createdAt])
-  @@index([recipientUsername, createdAt])
-  @@index([senderUsername, createdAt])
+  @@index([recipientUserId, createdAt])
+  @@index([senderUserId, createdAt])
 }
 
 model User {
   id           String        @id @default(cuid())
-  username     String        @unique
   name         String
   email        String?       @unique
   role         String        @default("user")
@@ -99,8 +98,8 @@ model AssistantMessage {
 }
 
 model EmployeeProfile {
-  username   String   @id
-  employee   User     @relation(fields: [username], references: [username], onDelete: Cascade, onUpdate: Cascade)
+  userId     String   @id
+  employee   User     @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: Cascade)
   joinedOn   DateTime @db.Date
   jobTitle   String
   department String
@@ -121,10 +120,10 @@ model AuthSession {
 }
 
 model OnboardingCompletion {
-  username String
+  userId String
   step     String
 
-  @@id([username, step])
+  @@id([userId, step])
 }
 
 model Notice {

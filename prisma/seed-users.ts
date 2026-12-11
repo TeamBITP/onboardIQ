@@ -13,14 +13,14 @@ async function main() {
   }
 
   await prisma.user.upsert({
-    where: { username: "utkarsh" },
+    where: { email: userEmail },
     update: { email: userEmail, passwordHash: await hashPassword(userPassword), name: "Utkarsh Kumar", role: "user", isActive: true },
-    create: { username: "utkarsh", email: userEmail, name: "Utkarsh Kumar", role: "user", passwordHash: await hashPassword(userPassword) },
+    create: { email: userEmail, name: "Utkarsh Kumar", role: "user", passwordHash: await hashPassword(userPassword) },
   });
   await prisma.user.upsert({
-    where: { username: "manager" },
+    where: { email: managerEmail },
     update: { email: managerEmail, passwordHash: await hashPassword(managerPassword), name: "Manager", role: "manager", isActive: true },
-    create: { username: "manager", email: managerEmail, name: "Manager", role: "manager", passwordHash: await hashPassword(managerPassword) },
+    create: { email: managerEmail, name: "Manager", role: "manager", passwordHash: await hashPassword(managerPassword) },
   });
   console.log("Employee and manager users are stored in the database.");
 }

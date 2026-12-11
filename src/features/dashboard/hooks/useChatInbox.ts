@@ -3,13 +3,13 @@ import type { ChatPeer, TeamMessage } from "@/types";
 
 type Inbox = { peers: ChatPeer[]; messages: TeamMessage[]; notifications: TeamMessage[] };
 
-export function useChatInbox(username: string | undefined, enabled: boolean) {
-  const [result, setResult] = useState<{ username: string; inbox?: Inbox; error?: string }>();
+export function useChatInbox(userId: string | undefined, enabled: boolean) {
+  const [result, setResult] = useState<{ userId: string; inbox?: Inbox; error?: string }>();
   const [version, setVersion] = useState(0);
 
   useEffect(() => {
-    if (!username || !enabled) return;
-    const account = username;
+    if (!userId || !enabled) return;
+    const account = userId;
     const controller = new AbortController();
     let timer: ReturnType<typeof setTimeout>;
 
@@ -18,12 +18,12 @@ export function useChatInbox(username: string | undefined, enabled: boolean) {
         const response = await fetch("/api/chat", { cache: "no-store", signal: controller.signal });
         if (!response.ok) throw new Error();
         const inbox: Inbox = await response.json();
-        if (!controller.signal.aborted) setResult({ username: account, inbox });
+        if (!controller.signal.aborted) setResult({ userId: account, inbox });
       } catch {
         if (!controller.signal.aborted) {
           setResult((previous) => ({
-            username: account,
-            inbox: previous?.username === account ? previous?.inbox : undefined,
+            userId: account,
+            inbox: previous?.userId === account ? previous?.inbox : undefined,
             error: "Could not load chat. Retrying shortly.",
           }));
         }
@@ -37,10 +37,10 @@ export function useChatInbox(username: string | undefined, enabled: boolean) {
       controller.abort();
       clearTimeout(timer);
     };
-  }, [enabled, username, version]);
+  }, [enabled, userId, version]);
 
   return {
-    ...(result?.username === username ? result : undefined),
+    ...(result?.userId === userId ? result : undefined),
     reload: () => setVersion((current) => current + 1),
   };
 }
