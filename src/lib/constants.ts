@@ -4,12 +4,12 @@ import type { ChatMessage, Section } from "@/types";
 export const NAV_ITEMS: { label: Section; icon: typeof LayoutDashboard }[] = [
   { label: "Overview", icon: LayoutDashboard },
   { label: "Onboarding", icon: ListChecks },
-  { label: "AI assistant", icon: MessageCircle },
+  { label: "Chat", icon: MessagesSquare },
   { label: "My requests", icon: ClipboardList },
   { label: "Notice board", icon: BookOpen },
   { label: "Approvals", icon: FileCheck2 },
   { label: "Employee tracking", icon: Users },
-  { label: "Chat", icon: MessagesSquare },
+  { label: "AI assistant", icon: MessageCircle },
 ];
 
 export const EXAMPLE_PROMPTS = [
