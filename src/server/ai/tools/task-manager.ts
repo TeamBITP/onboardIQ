@@ -48,7 +48,7 @@ export async function createOnboardingTask(input: CreateOnboardingTaskInput) {
       await tx.teamMessage.create({
         data: {
           id: randomUUID(),
-          senderUserId: null,
+          senderUserId: input.userId,
           senderName: "OnboardIQ agent",
           senderRole: "agent",
           recipientUserId: manager.id,
